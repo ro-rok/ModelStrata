@@ -175,3 +175,13 @@ cython_debug/
 .pypirc
 .gitignore
 AutoML-AI_LinkedIn_Posts.md
+
+# Credentials and keys, wherever they are
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt

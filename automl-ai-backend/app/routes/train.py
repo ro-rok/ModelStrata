@@ -1,338 +1,172 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
-import uuid
+"""Training runs on a single background worker. Scores are saved; fitted models stay in memory."""
+import threading
 import time
-from datetime import datetime
-from app.utils.mongodb_client import (
-    get_session,
-    get_dataset,
-    save_dataset,
-    save_training_results,
-    get_training_results,
-)
-from app.utils.models import train_and_evaluate, MODEL_MAP, CLASSIFICATION_MODELS
-from app.utils.logger import log, log_operation, job_id_var
-from app.routes.upload import session_store
-import pandas as pd
-import numpy as np
-import traceback
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from typing import Any, Union
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from app import config, sessions, store
+from app.ml.errors import PipelineError
+from app.ml.models import SPECS, capability_list
+from app.ml.recipe import Recipe, parse_recipe, recipe_hash
+from app.ml.training import train as run_training
+from app.utils import mongodb_client as db
+from app.utils.logger import job_id_var, log
 
 router = APIRouter()
 
-# In-memory job store (will be replaced with Redis in production)
-_jobs: Dict[str, Dict[str, Any]] = {}
+_jobs: dict[str, dict[str, Any]] = {}
+_lock = threading.Lock()
+_worker = ThreadPoolExecutor(max_workers=config.MAX_CONCURRENT_TRAINING_JOBS, thread_name_prefix="train")
+ACTIVE = ("pending", "running")
+JOB_TTL_SECONDS = 3600
 
 
-class ModelConfig(BaseModel):
-    id: str
-    name: str
+class ModelChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     type: str
-    hyperparameters: Optional[Dict[str, Any]] = None
+    id: str | None = None
+    name: str | None = None
     enabled: bool = True
 
 
-class TrainingConfig(BaseModel):
-    models: List[ModelConfig]
-    test_size: float = 0.2
-    random_state: int = 42
-    hyperparameter_tuning: bool = False
-    tuning_method: Optional[str] = None
-    cv_folds: Optional[int] = 5
+class TrainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    models: list[Union[str, ModelChoice]] = Field(min_length=1, max_length=16)
+    test_size: float | None = None
+    random_state: int | None = None
+    positive_class: str | None = None
 
 
-def run_training_job(job_id: str, session_id: str, config: TrainingConfig):
-    """
-    Background task to run training job.
-    """
-    # Set job_id in context for logging
+def _prune() -> None:
+    cutoff = time.time() - JOB_TTL_SECONDS
+    for job_id, job in list(_jobs.items()):
+        if job["status"] not in ACTIVE and job["created"] < cutoff:
+            del _jobs[job_id]
+
+
+def _run(job_id: str, session: store.Session, recipe: Recipe, keys: list[str]) -> None:
     job_id_var.set(job_id)
-    
-    start_time = time.time()
-    log.info(
-        f"Training job started",
-        job_id=job_id,
-        session_id=session_id,
-        num_models=len([m for m in config.models if m.enabled])
-    )
-    
+    job = _jobs[job_id]
+    digest = recipe_hash(recipe)
+
+    def progress(index: int, key: str) -> None:
+        job.update(status="running", current_model=SPECS[key].name, current_iteration=index + 1,
+                   progress=int(index / len(keys) * 100))
+
     try:
-        # Update job status to running
-        _jobs[job_id]["status"] = "running"
-        _jobs[job_id]["updated_at"] = datetime.utcnow().isoformat() + "Z"
-        
-        # Get session and dataset
-        log.info("Loading session and dataset")
-        session = get_session(session_id)
-        if not session:
-            raise Exception("Session not found")
-        
-        # Try to get dataset from MongoDB first, then fallback to in-memory store
-        dataset = get_dataset(session_id)
-        df = None
-        
-        if dataset:
-            # Dataset found in MongoDB
-            df = pd.DataFrame(dataset)
-            log.info(f"Dataset loaded from MongoDB: {len(df)} rows, {len(df.columns)} columns")
-        elif session_id in session_store and "data" in session_store[session_id]:
-            # Fallback to in-memory store
-            df = session_store[session_id]["data"].copy()
-            log.info(f"Dataset loaded from in-memory store: {len(df)} rows, {len(df.columns)} columns")
-            
-            # Save to MongoDB for future use
+        job["status"] = "running"
+        run = run_training(session.df, recipe, keys, progress)
+        with session.lock:
+            if db.find_session(session.session_id) is None:
+                raise PipelineError("The session was cleared while training.", "SESSION_CLEARED")
+            if recipe_hash(session.recipe) != digest:
+                raise PipelineError("The recipe changed while training. Start the run again.", "RECIPE_CHANGED")
+            trained = [(run.pipelines[r["model_type"]], r) for r in run.results if r["model_type"] in run.pipelines]
+            # A run in which nothing trained leaves the earlier models in place.
+            kept = store.models.replace(session.session_id, trained, run.holdout) if trained else {}
+            for result in run.results:
+                stored = kept.get(result["model_type"])
+                if isinstance(stored, str):
+                    result["not_kept"] = stored
+                elif stored is not None:
+                    result["fitted_model_id"] = stored.model_id
+            payload = {"results": run.results, "evaluation": run.evaluation, "recipe_hash": digest,
+                       "trained_at": datetime.now(timezone.utc).isoformat()}
+            session.last_prediction = None
             try:
-                dataset_dict = df.replace({np.nan: None}).to_dict(orient="records")
-                save_dataset(session_id, dataset_dict)
-                log.info("Dataset saved to MongoDB for future use")
-            except Exception as e:
-                log.warning(f"Failed to save dataset to MongoDB: {e}")
+                db.save_results(session.session_id, payload, session.expires_at)
+            except Exception as exc:
+                log.warning("Could not save scores", error=type(exc).__name__)
+        job.update(results=run.results, evaluation=run.evaluation, progress=100, recipe_hash=digest)
+        if run.pipelines:
+            job["status"] = "completed"
         else:
-            raise Exception("Dataset not found. Please complete upload and preprocessing steps first.")
-        
-        log.info(f"Dataset ready: {len(df)} rows, {len(df.columns)} columns")
-        
-        # Get target column
-        target_column = session.get("target_column")
-        if not target_column or target_column not in df.columns:
-            raise Exception(f"Target column '{target_column}' not found in dataset")
-        
-        # Prepare features and target
-        X = df.drop(columns=[target_column])
-        y = df[target_column]
-        
-        # Train each enabled model
-        enabled_models = [m for m in config.models if m.enabled]
-        results = []
-        
-        for idx, model_config in enumerate(enabled_models):
-            model_start_time = time.time()
-            
-            try:
-                _jobs[job_id]["current_model"] = model_config.name
-                _jobs[job_id]["current_iteration"] = idx + 1
-                _jobs[job_id]["progress"] = int((idx / len(enabled_models)) * 100)
-                _jobs[job_id]["updated_at"] = datetime.utcnow().isoformat() + "Z"
-                
-                log.info(
-                    f"Training model {idx + 1}/{len(enabled_models)}",
-                    model_name=model_config.name,
-                    model_type=model_config.type
-                )
-                
-                # Train model
-                model_name, params, scores, cm, test_data = train_and_evaluate(
-                    model_key=model_config.type,
-                    X=X,
-                    y=y,
-                    user_params=model_config.hyperparameters,
-                    test_size=config.test_size,
-                    random_state=config.random_state,
-                    stratify=True
-                )
-                
-                model_duration = (time.time() - model_start_time) * 1000
-                
-                log.info(
-                    f"Model training completed",
-                    model_name=model_config.name,
-                    duration_ms=model_duration,
-                    accuracy=scores.get("accuracy", 0)
-                )
-                
-                # Calculate feature importance for tree-based models
-                feature_importance = None
-                if model_config.type in ["random_forest", "decision_tree", "xgboost", "lightgbm"]:
-                    # Feature importance will be calculated in train_and_evaluate
-                    # For now, we'll skip it to keep things simple
-                    pass
-                
-                # Store result
-                result = {
-                    "model_id": model_config.id,
-                    "model_name": model_config.name,
-                    "model_type": model_config.type,
-                    "metrics": scores,
-                    "confusion_matrix": cm.tolist() if cm is not None else None,
-                    "feature_importance": feature_importance,
-                    "training_time": model_duration,
-                    "trained_at": datetime.utcnow().isoformat() + "Z",
-                }
-                
-                results.append(result)
-                
-            except Exception as e:
-                model_duration = (time.time() - model_start_time) * 1000
-                log.error(
-                    f"Error training model {model_config.name}",
-                    error=str(e),
-                    duration_ms=model_duration
-                )
-                traceback.print_exc()
-                # Continue with next model
-                continue
-        
-        # Save results to database
-        log.info("Saving training results to database")
-        save_training_results(session_id, results)
-        
-        # Update job status to completed
-        _jobs[job_id]["status"] = "completed"
-        _jobs[job_id]["progress"] = 100
-        _jobs[job_id]["results"] = results
-        _jobs[job_id]["updated_at"] = datetime.utcnow().isoformat() + "Z"
-        
-        total_duration = (time.time() - start_time) * 1000
-        log.info(
-            f"Training job completed",
-            job_id=job_id,
-            duration_ms=total_duration,
-            num_models_trained=len(results)
-        )
-        
-    except Exception as e:
-        total_duration = (time.time() - start_time) * 1000
-        log.error(
-            f"Training job failed",
-            job_id=job_id,
-            error=str(e),
-            duration_ms=total_duration
-        )
-        traceback.print_exc()
-        _jobs[job_id]["status"] = "failed"
-        _jobs[job_id]["error"] = {
-            "code": "TRAINING_FAILED",
-            "message": str(e),
-            "suggested_action": "Check your dataset and try again. If the error persists, try reducing dataset size or selecting simpler models."
-        }
-        _jobs[job_id]["updated_at"] = datetime.utcnow().isoformat() + "Z"
+            reasons = "; ".join(f"{r['model_name']}: {r['error']}" for r in run.results[:3])
+            job.update(status="failed", error={"code": "ALL_MODELS_FAILED", "message": f"No model could be trained. {reasons}",
+                                               "suggested_action": "Change the recipe or the model choice"})
+    except PipelineError as exc:
+        job.update(status="failed", error={"code": exc.code, "message": exc.message,
+                                           "suggested_action": "Change the recipe and try again"})
+    except MemoryError:
+        job.update(status="failed", error={"code": "OUT_OF_MEMORY", "message": "The server ran out of memory.",
+                                           "suggested_action": "Use fewer rows or fewer models"})
+    except Exception as exc:
+        log.error("Training job failed", error=f"{type(exc).__name__}: {str(exc)[:200]}")
+        job.update(status="failed", error={"code": "TRAINING_FAILED", "message": "Training stopped unexpectedly.",
+                                           "suggested_action": "Try again with fewer models"})
 
 
 @router.post("")
-async def start_training(
-    session_id: str,
-    config: TrainingConfig,
-    background_tasks: BackgroundTasks
-):
-    """
-    Start training job for selected models.
-    
-    Query Parameters:
-        session_id: UUID session identifier
-    
-    Body:
-        config: Training configuration with model selection and parameters
-    
-    Returns:
-        Job ID for polling training status
-    """
-    # Validate session exists
-    session = get_session(session_id)
-    if not session:
-        raise HTTPException(
-            status_code=404,
-            detail="Session not found. Your session may have expired. Please start a new pipeline."
-        )
-    
-    # Validate target column is set
-    target_column = session.get("target_column")
-    if not target_column:
-        raise HTTPException(
-            status_code=400,
-            detail="Target column not set. Please select a target column before training."
-        )
-    
-    # Validate at least one model is enabled
-    enabled_models = [m for m in config.models if m.enabled]
-    if not enabled_models:
-        raise HTTPException(
-            status_code=400,
-            detail="No models selected for training. Please enable at least one model."
-        )
-    
-    # Generate job ID
-    job_id = str(uuid.uuid4())
-    
-    # Initialize job status
-    _jobs[job_id] = {
-        "job_id": job_id,
-        "session_id": session_id,
-        "status": "pending",
-        "progress": 0,
-        "current_model": None,
-        "current_iteration": 0,
-        "total_iterations": len(enabled_models),
-        "results": [],
-        "error": None,
-        "created_at": datetime.utcnow().isoformat() + "Z",
-        "updated_at": datetime.utcnow().isoformat() + "Z",
-    }
-    
-    # Start training in background
-    background_tasks.add_task(run_training_job, job_id, session_id, config)
-    
-    return JSONResponse(content={
-        "job_id": job_id,
-        "status": "pending",
-        "message": "Training job queued"
-    })
+def start(request: TrainRequest, session: store.Session = Depends(sessions.require_session)):
+    keys = list(dict.fromkeys(m if isinstance(m, str) else m.type
+                              for m in request.models if isinstance(m, str) or m.enabled))
+    if not keys:
+        raise sessions.error(422, "NO_MODELS", "Choose at least one model.")
+    unknown = [k for k in keys if k not in SPECS]
+    if unknown:
+        raise sessions.error(422, "UNSUPPORTED_MODEL", f"Unsupported model: {', '.join(unknown)[:100]}.")
+
+    with session.lock:
+        data = session.recipe.model_dump(mode="json")
+        if request.test_size is not None:
+            data["split"]["test_size"] = request.test_size
+        if request.random_state is not None:
+            data["split"]["seed"] = request.random_state
+        if request.positive_class is not None:
+            data["positive_class"] = request.positive_class
+        recipe = parse_recipe(data)
+        report = sessions.require_valid(session, recipe)
+        if not report["trainable"]:
+            first = report["blockers"][0]
+            raise PipelineError(first["message"], first.get("code", "NOT_TRAINABLE"), first.get("step_id"))
+        sessions.save_recipe(session, recipe)
+
+    with _lock:
+        _prune()
+        active = [j for j in _jobs.values() if j["status"] in ACTIVE]
+        if any(j["session_id"] == session.session_id for j in active):
+            raise sessions.error(409, "ALREADY_TRAINING", "This session already has a training run in progress.")
+        if len(active) >= config.MAX_QUEUED_TRAINING_JOBS:
+            raise sessions.error(429, "BUSY", "The server is busy training. Try again in a minute.")
+        job_id = str(uuid.uuid4())
+        _jobs[job_id] = {
+            "job_id": job_id, "session_id": session.session_id, "status": "pending", "progress": 0,
+            "current_model": None, "current_iteration": 0, "total_iterations": len(keys), "results": [],
+            "evaluation": None, "error": None, "created": time.time(), "recipe_hash": recipe_hash(recipe),
+        }
+    _worker.submit(_run, job_id, session, recipe, keys)
+    return {"job_id": job_id, "status": "pending", "recipe_revision": session.revision}
 
 
 @router.get("/jobs/{job_id}")
-async def get_job_status(job_id: str):
-    """
-    Get status of a training job.
-    
-    Path Parameters:
-        job_id: Job identifier returned from /train endpoint
-    
-    Returns:
-        Job status including progress, current model, and results
-    """
-    if job_id not in _jobs:
-        raise HTTPException(
-            status_code=404,
-            detail="Job not found. The job may have expired or been deleted."
-        )
-    
-    job = _jobs[job_id]
-    
-    response = {
-        "job_id": job["job_id"],
-        "status": job["status"],
-        "progress": job["progress"],
-        "current_model": job["current_model"],
-        "current_iteration": job["current_iteration"],
-        "total_iterations": job["total_iterations"],
-    }
-    
-    if job["status"] == "completed":
-        response["results"] = job["results"]
-    
-    if job["status"] == "failed":
-        response["error"] = job["error"]
-    
-    return JSONResponse(content=response)
+def job_status(job_id: str, session: store.Session = Depends(sessions.require_session)):
+    job = _jobs.get(job_id)
+    if not job or job["session_id"] != session.session_id:
+        raise sessions.error(404, "JOB_NOT_FOUND", "This training run is not on the server any more.")
+    return {k: v for k, v in job.items() if k not in ("session_id", "created")}
 
 
 @router.get("/results")
-async def get_results(session_id: str):
-    """
-    Get training results for a session.
-    
-    Query Parameters:
-        session_id: UUID session identifier
-    
-    Returns:
-        List of training results
-    """
-    results = get_training_results(session_id)
-    
-    if not results:
-        raise HTTPException(
-            status_code=404,
-            detail="No training results found for this session. Please train models first."
-        )
-    
-    return JSONResponse(content={"results": results})
+def results(session: store.Session = Depends(sessions.require_session)):
+    payload = db.load_results(session.session_id)
+    if not payload:
+        raise sessions.error(404, "NO_RESULTS", "No models have been trained yet.")
+    alive = {m.model_id for m in store.models.list(session.session_id)}
+    for result in payload["results"]:
+        result["available_for_prediction"] = result.get("fitted_model_id") in alive
+    return {**payload, "stale": payload.get("recipe_hash") != recipe_hash(session.recipe)}
+
+
+@router.get("/models")
+def catalog():
+    """Which classifiers exist and what each supports."""
+    return {"models": capability_list(),
+            "limits": {"train_rows": config.MAX_TRAIN_ROWS, "svm_rows": config.MAX_SVM_ROWS,
+                       "features": config.MAX_FEATURES}}

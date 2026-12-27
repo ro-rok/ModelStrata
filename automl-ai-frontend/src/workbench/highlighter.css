@@ -1,0 +1,39 @@
+/* Highlighter's own marks on top of the workbench layout. */
+.app-ui.ps.is-highlighter {
+  .gm i { background: var(--train); } .gm i:nth-child(3), .gm i:nth-child(4) { background: var(--text); } .gm i:nth-child(8) { background: var(--test); }
+  .ps-top, .ps-route { background: #121210; }
+  .ps-wire span { background: #121210; }
+  .ps-stop a { background: var(--card); border-color: var(--line-2); border-radius: 6px; }
+  .ps-stop a.active { background: var(--slab); border-color: var(--slab); color: var(--slab-ink); }
+  .ps-tools a.active { background: transparent; color: var(--accent); }
+
+  /* The highlighter patch: the page's own name, marked. */
+  .head h1 { position: relative; isolation: isolate; width: max-content; max-width: 100%; margin: 4px 0 10px 8px; color: var(--accent-ink); font: 700 clamp(30px, 3vw, 42px)/1.15 var(--ui); letter-spacing: -0.02em; }
+  .head h1::before { content: ''; position: absolute; z-index: -1; inset: -1px -11px -3px; background: var(--accent); transform: rotate(-1.1deg) skewX(-4deg); }
+  .head p { font-size: 16px; color: var(--soft); }
+  h2, .sec h2 { font: 700 18px/1.3 var(--ui); }
+  .btn { border-color: var(--line-2); border-radius: 5px; background: transparent; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.is-primary { background: var(--solid); border-color: var(--solid); color: var(--solid-ink); } .btn.is-primary:hover:not(:disabled) { background: var(--solid-hover); }
+  .btn.is-primary:disabled { background: transparent; border-color: var(--line-2); color: var(--muted); }
+
+  .grid, .conf, .ps-rank b { font-variant-numeric: lining-nums; }
+  .ps-bench { background-size: 22px 22px; border-color: var(--line-2); }
+  .ps-legend { background: #121210; }
+  .ps-node > button, .ps-node > div { border-radius: 8px; }
+  .ps-node.is-on > button { box-shadow: 0 0 0 2.5px var(--accent), 0 4px 60px -6px rgb(238 242 60 / 0.38); }
+  .ps-node > button:hover { box-shadow: 0 0 0 1.5px var(--accent); }
+  .ps-node.is-on > button:hover { box-shadow: 0 0 0 2.5px var(--accent), 0 4px 60px -6px rgb(238 242 60 / 0.38); }
+  .ps-name b { font-weight: 700; font-size: 17px; }
+  .is-models > div .ps-name em { color: var(--slab-soft); }
+  .is-train-only .ps-port.is-test { background-color: var(--bench); }
+  .ps-plus { background: var(--bench); border-color: var(--ctl); color: var(--accent); } .ps-plus:hover, .ps-plus.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .ps-metrics button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+  .flow path.ok { fill-opacity: 0.85; } .flow path.bad { fill-opacity: 0.9; }
+  .ps-key i, .ps-key .ok i { opacity: 0.95; }
+  .conf td[class] { background: color-mix(in srgb, var(--right) 20%, var(--card)); } .conf td.bad { background: color-mix(in srgb, var(--wrong) 24%, var(--card)); }
+  .ps-in.is-train { background: var(--train); color: #14140a; .btn { color: #14140a; } }
+  .spread .yes { background: var(--train); }
+  .ask-head h2 { font-size: 21px; }
+  .msg.is-you { background: var(--accent-soft); }
+}

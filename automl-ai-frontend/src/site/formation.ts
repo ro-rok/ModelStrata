@@ -26,7 +26,7 @@ const NOTES: Note[] = [
   { layer: 0, label, value: '∅ missing' },
   { layer: 1, label, value: num(at(1)), filled: true, more: 'filled with the mean' },
   { layer: 2, label, value: zero(at(2)) ? '0.00' : num(at(2)), filled: true, more: 'computed, not missing' },
-  { layer: 3, label: 'Logistic Regression', value: `${RIGHT} of ${HELD_OUT} right`, more: 'one split, 7 Dec 2026' },
+  { layer: 3, label: 'Logistic Regression', value: `${RIGHT} of ${HELD_OUT} right`, more: 'one split, seed 42' },
 ];
 const STATE: [string, string][] = [
   ['Laying the file', ''],

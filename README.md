@@ -1,167 +1,135 @@
-# 🚀 AutomatedML AI
+# ModelStrata
 
-> End-to-end visual machine learning powered by AI assistance – from raw data to deployed models.
+A no-code ML pipeline workbench for two-class tables: upload a file, build the preparation step by step, train and
+compare eight classifiers, and score new data with exactly the fitted steps.
 
----
+Live site: <https://modelstrata.vercel.app/> (deployed from `main`)
 
-## 🌐 Website
+![ModelStrata pipeline screen: the data is split first, and the selected scaling step shows the rows before and after](docs/media/pipeline.webp)
 
-👉 [https://automated-ml-ai.vercel.app/](https://automated-ml-ai.vercel.app/) — Check our website!
+## One run, start to finish
 
-# AutomatedML AI
+![Animation of the workflow: open a sample file, add pipeline steps, train eight models, compare them and score the held-out rows](docs/media/workflow.gif)
 
-![Logo](/automl-ai-frontend/src/assets/bg1.webp)
+## What it does
 
-**AutomatedML AI** is a single-page React + FastAPI application that guides you through building end-to-end machine-learning pipelines — from data upload, EDA, cleaning & transformation, to model training and export — all with an AI assistant at your side.
+| | |
+| --- | --- |
+| **Upload and inspect** | CSV or XLSX. Column types, missing values, distributions, correlation. The uploaded file is never changed |
+| **Sequential pipeline** | Ordered steps you can edit, move, remove and undo, each with a before and after view of the rows it changes |
+| **Data transformation** | Drop columns or rows, fill gaps, encode text, reduce skew, scale, balance classes |
+| **Training and comparison** | Eight classifiers on one stratified split with a chosen seed: accuracy, precision, recall, F1, ROC-AUC, average precision, confusion matrix |
+| **Prediction Studio** | Score a new CSV with the fitted steps and model, with a reason for every row that cannot be scored |
+| **Recipes** | Export and import the pipeline as a small JSON file, without data or learned values; download prepared data and a PDF report |
+| **LLM explanations** | Optional, through Groq. It is sent summaries, never rows, and you can read exactly what is sent before asking |
 
----
+| | |
+| --- | --- |
+| ![Workspace showing the open table as layers, one for each pipeline step](docs/media/workspace.webp) | ![Training screen: training rows on the left, test rows kept aside on the right](docs/media/training.webp) |
+| ![Evaluation screen ranking the trained models by ROC-AUC](docs/media/evaluation.webp) | ![Prediction Studio with scored rows and their probabilities](docs/media/prediction-studio.webp) |
 
-## 🚀 Features
+## Data leakage audit
 
-- **Upload** CSV / Excel datasets  
-- **EDA**: Correlation, skewness, distributions & interactive graphs  
-- **Cleaning**: Fill or drop missing values, preview before/after  
-- **Transformation**: Encoding, scaling, skew‑correction, class balancing  
-- **Model Training**: Logistic, Random Forest, XGBoost, LightGBM, SVM, KNN, Naive Bayes, etc. with hyperparameter tuning  
-- **AI Chat Assistant**: Context‑aware suggestions powered by streaming GPT‑style API  
-- **Export**: Download reproducible PDF reports and Jupyter notebooks  
-- **Pipeline Navigator**: Animated Travelator Background & swipeable panels for showing where are we in pipeline  
-- **Continuous Deployment**: Automated GitHub Actions workflows  
-- **Containerization**: Dockerfiles for reproducible builds  
+The earlier version of this project prepared and oversampled the whole table before splitting it, so information from
+the test rows reached the models and the reported scores were not what the same models did on new rows. The workbench
+now splits first and fits every step on the training rows only.
 
----
+A recorded experiment on the sample stroke file (5,110 rows, 10 seeds) sets 20% of rows aside before either workflow
+sees them. ROC-AUC, mean over the seeds:
 
-## <img src="https://imgproxy.attic.sh/insecure/f:png/plain/https://attic.sh/zpf1ssxoqcakcppm1x0v6azbzpdy" height="23"> Pipeline Overview
+| Model | Earlier order: reported | Earlier order: unseen rows | Split first: reported | Split first: unseen rows |
+| --- | --- | --- | --- | --- |
+| XGBoost | 0.993 | 0.770 | 0.776 | 0.774 |
+| Random Forest | 0.981 | 0.789 | 0.791 | 0.779 |
+| K-Nearest Neighbors | 0.965 | 0.660 | 0.658 | 0.638 |
+| Logistic Regression | 0.853 | 0.827 | 0.829 | 0.825 |
 
-Experience the evolution of your data journey. Our pipeline encompasses:
+The corrected models are not better; their reported scores are honest. These figures were recorded in December 2026
+and were not re-run for this release. The earlier order is a reimplementation, not the old code itself. All models, the
+method and its caveats: [experiment results](docs/EXPERIMENT-RESULTS.md).
 
-- **Data Ingestion:** Upload and preview CSV/XLSX files.
-- **Exploratory Analysis:** Uncover insights through interactive visualizations.
-- **Data Cleaning & Transformation:** Handle missing values, encode, scale, and balance your dataset.
-- **Model Training:** Leverage AI-driven suggestions to build robust models.
-- **Report Generation:** Export reproducible PDFs and Jupyter notebooks.
+## Built with
 
-Embrace an end-to-end solution that turns raw data into impactful results.
+React 19, TypeScript, Vite, Zustand, three.js · FastAPI, scikit-learn, XGBoost, LightGBM, imbalanced-learn, pandas ·
+MongoDB · Vitest, Playwright, pytest · Vercel and Render
 
+## How it fits together
 
-![Pipeline](/automl-ai-backend/src/automl_pipeline_flow.png)
-
----
-
-## 🛠️ Tech Stack
-
-- **Frontend**  
-  - React (Vite) + TypeScript  
-  - three.js for the homepage scene  
-  - Zustand for state management  
-- **Backend**  
-  - FastAPI + Pydantic  
-  - Pandas, NumPy, scikit‑learn, fpdf2, nbformat
-  - Supabase (PostgreSQL + optional Auth)
-  - Matplotlib & Seaborn
-- **Infrastructure & DevOps**  
-  - Docker & multi‑stage builds  
-  - GitHub Actions for CI/CD  
-  - Heroku & Vercel hosting  
-- **APIs & Tools**  
-  - GROQ AI streaming for chat suggestions  
-  - Supabase for optional session persistence  
-
-## 📊 WakaTime
-
-**⏰ Development Time:** At the time of hosting, nearly all features were built in 44+ hours.
-
-![WakaTime Stats](/automl-ai-frontend/public/waka.png)
-
----
-
-## 📥 Installation
-
-1. **Clone repository**  
-   ```bash
-   git clone https://github.com/ro-rok/automl-ai.git
-   cd automatedml-ai
-   ```
-
-2. **Backend**  
-   ```bash
-   cd automl-ai-backend
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   echo "GROQ_API_KEY=your_groq_api_key" > .env
-   echo "SUPA_BASE=your_supabase_kets" > .env
-   uvicorn app.main:app --reload
-   ```
-   Runs FastAPI on http://localhost:8000
-
-3. **Frontend**  
-   ```bash
-   cd ../automl-ai-frontend
-   npm install
-   npm run dev
-   ```
-   Runs Vite dev server on http://localhost:5173
-
----
-
-## ⚙️ Configuration
-
-- **Backend**: Add `GROQ_API_KEY` to `.env`  
-- **Frontend**: Update `baseURL` in `src/api/client.ts` to point to your backend.
-
----
-
-## 🚧 Usage
-
-1. Upload your CSV/XLSX file.  
-2. Explore EDA charts and summaries.  
-3. Clean missing values and preview changes.  
-4. Transform data (encoding, scaling, balancing).  
-5. Train models and view evaluation metrics.  
-6. Export PDF reports or Jupyter notebooks.  
-7. Use the Chat Assistant for AI-driven guidance.
-
----
-
-## 📂 Project Structure
-
+```mermaid
+flowchart LR
+  B[React workbench] -- JSON over HTTPS --> A[FastAPI, one process]
+  A --> M[(MongoDB: session, uploaded file, last scores)]
+  A --> S[Process memory: tables, fitted models, jobs]
+  A -. optional summary and question .-> G[Groq]
+  X[AniExplorer, a separate product] -- /aniexplorer --> A
 ```
 
-automl-ai-backend/
-├─ app/
-│  ├─ main.py            # FastAPI app & routers
-│  ├─ routes/            # upload, pipeline, export, graph, groq
-│  ├─ utils/             # graph_utils, models, groq_assistant, preprocessing, export_utils
-│  └─ ...
+The backend also serves the API of [AniExplorer](https://github.com/ro-rok/AniExplorer), an independent anime
+discovery app with no functional link to ModelStrata. It shares this deployment only so that one server is hosted
+instead of two. It is an add-on in `app/addons/aniexplorer`, and `ANIEXPLORER_ENABLED=0` leaves it out.
 
-automl-ai-frontend/
-├─ public/
-│  └─ sample/            # Sample CSV/XLSX
-├─ src/
-│  ├─ assets/            # bg1.webp (logo), waka.png
-│  ├─ components/
-│  │  ├─ PipelineNavigator.tsx
-│  │  ├─ ChatAssistant.tsx
-│  │  ├─ Header.tsx
-│  │  └─ Footer.tsx
-│  ├─ pages/             # UploadPage, EDAPage, CleanPage, TransformPage, TrainPage, ExportPage
-│  ├─ store/             # useSessionStore, useStepStore
-│  ├─ api/               # axios client
-│  ├─ index.css
-│  └─ App.tsx
+## Run it
 
+Backend, with Python 3.11 (on macOS, LightGBM and XGBoost also need `brew install libomp`):
+
+```bash
+cd automl-ai-backend && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ```
----
 
-## 🤝 Contributing
+Without a database (data is held in memory and lost on exit):
 
-- Fork the repo & create your feature branch  
-- Commit your changes & push  
-- Open a Pull Request  
+```bash
+cd automl-ai-backend && .venv/bin/python -m scripts.dev_memory --port 8000 --origin http://localhost:5173
+```
 
----
+With MongoDB, copy `.env.example` to `.env`, fill it in, then run `.venv/bin/uvicorn app.main:app --reload`.
 
-## 📄 License
+Frontend, with Node 22:
 
-MIT © Rohan Khanna
+```bash
+cd automl-ai-frontend && npm ci && npm run dev
+```
+
+## Test it
+
+```bash
+cd automl-ai-backend && .venv/bin/python -m pytest
+```
+
+```bash
+cd automl-ai-frontend && npm test && npm run lint && npm run build
+```
+
+```bash
+cd automl-ai-frontend && npx playwright install chromium && npm run e2e
+```
+
+## Engineering notes
+
+- **Fit once, apply everywhere.** One function learns from data; test rows and new files go through the same scoring
+  path and nothing is refitted.
+- **No stored model files.** Fitted models live in memory for 45 minutes. No serialised model can be uploaded or loaded.
+- **Heavy libraries load on first use.** scikit-learn, XGBoost and LightGBM are not imported at start-up, which more than
+  halved start time and idle memory in local measurements.
+- **The add-on stays out of the way.** A test checks that AniExplorer requests load no training libraries and that
+  workbench requests never read its model.
+- **Bounded by design.** Limits on file size, rows, cells, cached tables, models and jobs; exported CSV is protected
+  against spreadsheet formulas.
+
+## Known limitations
+
+Two-class targets only; one stratified split, with no cross-validation, tuning or calibration; one server process, and a
+restart or sleep forgets fitted models; no accounts. Memory under the worst case has not been shown to fit a 512 MB
+host. Full list: [known limitations](docs/KNOWN-LIMITATIONS.md).
+
+## Documents
+
+[Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/ML-PIPELINE-METHODOLOGY.md) ·
+[Model capabilities](docs/MODEL-CAPABILITY-MATRIX.md) · [API](docs/API-CONTRACTS.md) ·
+[Experiment](docs/EXPERIMENT-RESULTS.md) · [Test report](docs/TEST-REPORT.md) ·
+[Security and privacy](docs/SECURITY-AND-PRIVACY.md) · [Deployment](docs/DEPLOYMENT-GUIDE.md) ·
+[Limitations](docs/KNOWN-LIMITATIONS.md)
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

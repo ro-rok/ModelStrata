@@ -1,0 +1,8 @@
+{
+ "model": "Logistic Regression",
+ "heldOut": 80,
+ "right": 57,
+ "seed": 42,
+ "rocAuc": 0.7505,
+ "positiveShare": 0.44
+}

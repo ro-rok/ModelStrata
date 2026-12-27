@@ -13,7 +13,7 @@ from reportlab.platypus import (
 
 
 class PDFReport:
-    def __init__(self, filename: str, title: str = "AutoML-AI Report"):
+    def __init__(self, filename: str, title: str = "ModelStrata report"):
         self.filename = filename
         self.doc = SimpleDocTemplate(
             filename, pagesize=LETTER,

@@ -1,0 +1,228 @@
+{
+ "machine": {
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "arch": "arm64",
+  "python": "3.11.18"
+ },
+ "scenarios": [
+  {
+   "scenario": "idle",
+   "peak_rss_mb": 93.8
+  },
+  {
+   "scenario": "stroke",
+   "rows": 5110,
+   "columns": 12,
+   "train_rows": 4088,
+   "features": 21,
+   "total_seconds": 9.2,
+   "peak_rss_mb": 333.8,
+   "models": [
+    {
+     "model": "Logistic Regression",
+     "fit_seconds": 0.03,
+     "stored_mb": 0.0,
+     "score_seconds": 0.01,
+     "scored_rows": 1022
+    },
+    {
+     "model": "Random Forest",
+     "fit_seconds": 2.4,
+     "stored_mb": 2.53,
+     "score_seconds": 0.04,
+     "scored_rows": 1022
+    },
+    {
+     "model": "Decision Tree",
+     "fit_seconds": 0.1,
+     "stored_mb": 0.01,
+     "score_seconds": 0.01,
+     "scored_rows": 1022
+    },
+    {
+     "model": "K-Nearest Neighbors",
+     "fit_seconds": 0.22,
+     "stored_mb": 1.31,
+     "score_seconds": 0.04,
+     "scored_rows": 1022
+    },
+    {
+     "model": "Support Vector Machine",
+     "fit_seconds": 1.99,
+     "stored_mb": 0.72,
+     "score_seconds": 0.52,
+     "scored_rows": 1022
+    },
+    {
+     "model": "XGBoost",
+     "fit_seconds": 0.21,
+     "stored_mb": 0.23,
+     "score_seconds": 0.01,
+     "scored_rows": 1022
+    },
+    {
+     "model": "LightGBM",
+     "fit_seconds": 0.2,
+     "stored_mb": 0.33,
+     "score_seconds": 0.02,
+     "scored_rows": 1022
+    },
+    {
+     "model": "Naive Bayes",
+     "fit_seconds": 0.02,
+     "stored_mb": 0.0,
+     "score_seconds": 0.01,
+     "scored_rows": 1022
+    }
+   ]
+  },
+  {
+   "scenario": "neo",
+   "rows": 90836,
+   "columns": 10,
+   "train_rows": 72668,
+   "features": 6,
+   "total_seconds": 10.3,
+   "peak_rss_mb": 261.3,
+   "models": [
+    {
+     "model": "Logistic Regression",
+     "fit_seconds": 0.09,
+     "stored_mb": 0.0,
+     "score_seconds": 0.01,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Random Forest",
+     "fit_seconds": 5.66,
+     "stored_mb": 3.59,
+     "score_seconds": 0.1,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Decision Tree",
+     "fit_seconds": 0.2,
+     "stored_mb": 0.01,
+     "score_seconds": 0.01,
+     "scored_rows": 10000
+    },
+    {
+     "model": "K-Nearest Neighbors",
+     "fit_seconds": 0.14,
+     "stored_mb": 4.94,
+     "score_seconds": 0.05,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Support Vector Machine",
+     "fit_seconds": 0.0,
+     "error": "The support vector machine is limited to 10,000 training rows here."
+    },
+    {
+     "model": "XGBoost",
+     "fit_seconds": 0.35,
+     "stored_mb": 0.3,
+     "score_seconds": 0.03,
+     "scored_rows": 10000
+    },
+    {
+     "model": "LightGBM",
+     "fit_seconds": 0.4,
+     "stored_mb": 0.33,
+     "score_seconds": 0.06,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Naive Bayes",
+     "fit_seconds": 0.04,
+     "stored_mb": 0.0,
+     "score_seconds": 0.01,
+     "scored_rows": 10000
+    }
+   ]
+  },
+  {
+   "scenario": "wide_at_limit",
+   "rows": 100000,
+   "columns": 48,
+   "train_rows": 80000,
+   "features": 47,
+   "total_seconds": 55.1,
+   "peak_rss_mb": 404.8,
+   "models": [
+    {
+     "model": "Logistic Regression",
+     "fit_seconds": 0.28,
+     "stored_mb": 0.0,
+     "score_seconds": 0.0,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Random Forest",
+     "fit_seconds": 39.35,
+     "stored_mb": 5.05,
+     "score_seconds": 0.16,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Decision Tree",
+     "fit_seconds": 2.38,
+     "stored_mb": 0.01,
+     "score_seconds": 0.0,
+     "scored_rows": 10000
+    },
+    {
+     "model": "K-Nearest Neighbors",
+     "fit_seconds": 3.98,
+     "stored_mb": 29.3,
+     "score_seconds": 1.89,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Support Vector Machine",
+     "fit_seconds": 0.0,
+     "error": "The support vector machine is limited to 10,000 training rows here."
+    },
+    {
+     "model": "XGBoost",
+     "fit_seconds": 2.46,
+     "stored_mb": 0.41,
+     "score_seconds": 0.04,
+     "scored_rows": 10000
+    },
+    {
+     "model": "LightGBM",
+     "fit_seconds": 2.38,
+     "stored_mb": 0.34,
+     "score_seconds": 0.16,
+     "scored_rows": 10000
+    },
+    {
+     "model": "Naive Bayes",
+     "fit_seconds": 0.1,
+     "stored_mb": 0.0,
+     "score_seconds": 0.01,
+     "scored_rows": 10000
+    }
+   ]
+  },
+  {
+   "scenario": "svm_at_limit",
+   "rows": 12500,
+   "columns": 101,
+   "train_rows": 10000,
+   "features": 100,
+   "total_seconds": 8.9,
+   "peak_rss_mb": 450.4,
+   "models": [
+    {
+     "model": "Support Vector Machine",
+     "fit_seconds": 5.47,
+     "stored_mb": 4.54,
+     "score_seconds": 2.53,
+     "scored_rows": 2500
+    }
+   ]
+  }
+ ]
+}

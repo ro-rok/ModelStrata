@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
 const HomePage = lazy(() => import('./site/HomePage'));
-const AppRoutes = lazy(() => import('./app/routes'));
+const Workbench = lazy(() => import('./workbench'));
 
 export default function App() {
   return (
@@ -10,7 +10,7 @@ export default function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="*" element={<AppRoutes />} />
+          <Route path="*" element={<Workbench />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

@@ -13,6 +13,8 @@ class RateLimiter:
     Token bucket rate limiter with per-session and per-IP limits.
     """
     
+    MAX_BUCKETS = 20_000  # identifiers come from the caller, so the table must not grow without bound
+
     def __init__(self):
         """Initialize rate limiter with empty buckets."""
         # Format: {key: (tokens, last_refill_time)}
@@ -79,6 +81,8 @@ class RateLimiter:
             
             # Get or create bucket
             if bucket_key not in self._buckets:
+                if len(self._buckets) >= self.MAX_BUCKETS:
+                    del self._buckets[next(iter(self._buckets))]  # the oldest
                 self._buckets[bucket_key] = (max_requests, now)
             
             current_tokens, last_refill = self._buckets[bucket_key]

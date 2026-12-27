@@ -1,133 +1,69 @@
+// The conversation. Only the question, the screen and a column name leave the browser.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { streamReply, toApiError } from '../api/client';
-import { int, num, TYPE_LABEL } from '../data/format';
-import type { ColumnInfo } from '../data/types';
+import { streamReply, toApiError, type Creds } from '../api/client';
 
 export interface Message {
-  id: string;
-  role: 'user' | 'bot';
+  role: 'you' | 'assistant';
   text: string;
-  status: 'waiting' | 'done' | 'stopped' | 'failed';
-  about?: string;
-  error?: string;
+  failed?: boolean;
 }
-interface Assistant {
-  open: boolean;
-  sessionId: string | null;
+
+interface State {
+  sessionId: string;
   messages: Message[];
-  draft: string;
-  about: string | null;
-  setOpen(open: boolean): void;
-  setDraft(draft: string): void;
-  attach(column: string | null): void;
-  /** `facts` are measured in the app and sent with the question, so the reply is about the table as it is now. */
-  ask(p: {
-    sessionId: string;
-    step: string;
-    text: string;
-    column?: ColumnInfo;
-    rows: number;
-    target: string | null;
-  }): Promise<void>;
-  stop(): void;
-  clear(): void;
-  /** A conversation belongs to one dataset. */
-  belongTo(sessionId: string | null): void;
+  busy: boolean;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  ask: (creds: Creds, question: string, context: { currentStep: string; column?: string }) => Promise<void>;
+  stop: () => void;
+  clear: () => void;
 }
 
-export function factsAbout(c: ColumnInfo, rows: number) {
-  const parts = [
-    `${TYPE_LABEL[c.type]} column`,
-    c.missing ? `${int(c.missing)} of ${int(rows)} values missing` : 'no missing values',
-  ];
-  if (c.mean !== undefined)
-    parts.push(
-      `mean ${num(c.mean)}, median ${num(c.median)}, range ${num(c.min)} to ${num(c.max)}, skew ${num(c.skew)}`,
-    );
-  else if (c.counts?.length)
-    parts.push(
-      `most common: ${c.counts
-        .slice(0, 3)
-        .map(([k, n]) => `${k} (${int(n)})`)
-        .join(', ')}`,
-    );
-  return parts.join('; ');
-}
+let running: AbortController | null = null;
 
-let current: AbortController | null = null;
-export const useAssistant = create<Assistant>()(
+export const useAssistant = create<State>()(
   persist(
-    (set, get) => {
-      const patch = (id: string, p: Partial<Message>) =>
-        set((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, ...p } : m)) }));
-      return {
-        open: false,
-        sessionId: null,
-        messages: [],
-        draft: '',
-        about: null,
-        setOpen: (open) => set({ open }),
-        setDraft: (draft) => set({ draft }),
-        attach: (about) => set({ about }),
-        belongTo(sessionId) {
-          if (get().sessionId === sessionId) return;
-          current?.abort();
-          set({ sessionId, messages: [], about: null });
-        },
-        async ask({ sessionId, step, text, column, rows, target }) {
-          if (current || !text.trim()) return;
-          const id = crypto.randomUUID();
-          const ctl = (current = new AbortController());
-          set((s) => ({
-            draft: '',
-            about: null,
-            messages: [
-              ...s.messages.slice(-60),
-              { id: `${id}-q`, role: 'user', text: text.trim(), status: 'done', about: column?.name },
-              { id, role: 'bot', text: '', status: 'waiting' },
-            ],
-          }));
-          const facts = [
-            `Table: ${int(rows)} rows.`,
-            target && `Target: ${target}.`,
-            column && `Column "${column.name}": ${factsAbout(column, rows)}.`,
-          ]
-            .filter(Boolean)
-            .join(' ');
-          try {
-            await streamReply(sessionId, `${text.trim()}\n\n${facts}`, step, (t) => patch(id, { text: t }), ctl.signal);
-            patch(id, { status: 'done' });
-          } catch (e) {
-            if (ctl.signal.aborted) patch(id, { status: 'stopped' });
-            else
-              patch(id, {
-                status: 'failed',
-                error:
-                  toApiError(e).kind === 'server'
-                    ? 'The assistant is not working on the server right now. Your data and steps are not affected.'
-                    : toApiError(e).message,
-              });
-          } finally {
-            if (current === ctl) current = null;
-          }
-        },
-        stop: () => current?.abort(),
-        clear() {
-          current?.abort();
-          set({ messages: [] });
-        },
-      };
-    },
+    (set, get) => ({
+      sessionId: '',
+      messages: [],
+      busy: false,
+      open: false,
+      setOpen: (open) => set({ open }),
+
+      async ask(creds, question, context) {
+        const text = question.trim();
+        if (!text || get().busy) return;
+        const earlier = get().sessionId === creds.id ? get().messages : [];
+        set({
+          sessionId: creds.id,
+          busy: true,
+          messages: [...earlier, { role: 'you', text }, { role: 'assistant', text: '' }],
+        });
+        const reply = (patch: Partial<Message>) =>
+          set((s) => ({ messages: s.messages.map((m, i) => (i === s.messages.length - 1 ? { ...m, ...patch } : m)) }));
+        const controller = (running = new AbortController());
+        try {
+          await streamReply(creds, text, context, (t) => reply({ text: t }), controller.signal);
+        } catch (e) {
+          if (!controller.signal.aborted) reply({ text: toApiError(e).message, failed: true });
+        } finally {
+          set({ busy: false });
+        }
+      },
+
+      stop: () => running?.abort(),
+      clear: () => {
+        running?.abort();
+        set({ messages: [], sessionId: '', busy: false });
+      },
+    }),
     {
       name: 'automl-assistant',
-      version: 1,
-      partialize: ({ open, sessionId, messages, draft }) => ({
-        open,
-        sessionId,
-        draft,
-        messages: messages.map((m) => (m.status === 'waiting' ? { ...m, status: 'stopped' as const } : m)),
-      }),
+      version: 2,
+      // Earlier versions stored messages in another shape.
+      migrate: () => ({ sessionId: '', messages: [], open: false }),
+      partialize: (s) => ({ sessionId: s.sessionId, messages: s.messages.slice(-40), open: s.open }),
     },
   ),
 );

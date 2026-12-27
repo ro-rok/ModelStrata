@@ -1,0 +1,144 @@
+/* Highlighter in motion. Rows move, marks are drawn, and nothing that has to be read waits long for it.
+   .is-moving: the system allows motion. .is-resting: the reader pressed Pause motion. Without .is-moving everything here is still. */
+@keyframes hl-run { to { transform: translateX(96px); } }
+@keyframes hl-rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes hl-lay { from { opacity: 0; transform: translateY(-30px); } }
+@keyframes hl-grow { from { opacity: 0; transform: scale(0.86); } }
+@keyframes hl-up { from { transform: scaleY(0); } }
+@keyframes hl-out { from { transform: scaleX(0); } }
+@keyframes hl-wipe { from { clip-path: inset(-30px 100% -30px 0); } to { clip-path: inset(-30px 0 -30px 0); } }
+@keyframes hl-patch { from { clip-path: inset(-10px 100% -10px -14px); } to { clip-path: inset(-10px -14px -10px -14px); } }
+@keyframes hl-stroke { from { background-size: 0 100%; } }
+@keyframes hl-fall { from { opacity: 0; transform: translateY(-120px) rotate(24deg); } 30% { opacity: 1; } }
+/* A band that passes, never a bar that fills: nobody knows how far one fit has come. */
+@keyframes hl-sweep { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
+@keyframes hl-pass { 0%, 100% { transform: scaleX(0); transform-origin: right; } 1% { transform: scaleX(0); transform-origin: left; } 50% { transform: scaleX(1); transform-origin: left; } 51% { transform: scaleX(1); transform-origin: right; } }
+@keyframes hl-down { to { background-position-y: 24px; } }
+@keyframes hl-caret { 50% { opacity: 0; } }
+@keyframes hl-fade { from { opacity: 0; } }
+
+.app-ui.ps.is-highlighter {
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* the table as a core of bricks */
+  .hl-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); grid-template-rows: 1fr auto; min-height: 536px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: radial-gradient(ellipse at 34% 42%, #2a2a21, #161612 58%, #121210); overflow: hidden; }
+  .hl-core { position: relative; min-height: 400px; touch-action: pan-y; cursor: grab; canvas { position: absolute; inset: 0; width: 100%; height: 100%; } &:active { cursor: grabbing; } }
+  .hl-read { position: absolute; left: 20px; bottom: 14px; margin: 0; font-size: 13.5px; color: var(--soft); pointer-events: none; b { margin: 0 4px; color: var(--accent); font-size: 16px; } .is-gap { color: var(--warn-text); } }
+  .hl-read.is-empty { color: var(--muted); }
+  @media (hover: none) { .hl-read.is-empty { display: none; } }
+  .hl-side { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 24px 24px 8px; h2 { font: 700 26px/1.15 var(--ui); letter-spacing: -0.02em; } }
+  .hl-layers { display: grid; gap: 3px; list-style: none; button { display: grid; width: 100%; padding: 7px 12px 8px; border-radius: 5px; border-left: 4px solid var(--line-2); line-height: 1.35; text-align: left; } b { font-weight: 650; } span { font-size: 13px; color: var(--muted); } button:hover { background: var(--hover); } button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); span { color: var(--accent-ink); } } .is-in button { border-left-color: var(--accent); } li:last-child.is-in button { border-left-color: var(--slab); } }
+  .hl-stage.is-waiting p { align-self: center; justify-self: center; grid-column: 1 / -1; color: var(--muted); }
+  .hl-key { grid-column: 1 / -1; max-width: none; margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+  /* the two sets of rows, counted in bricks */
+  .ps-in { display: flex; flex-direction: column; }
+  .hl-wall { display: flex; flex-direction: column; justify-content: flex-end; flex: 1; gap: 10px; margin-top: 22px; > div { display: flex; flex-wrap: wrap-reverse; align-content: flex-start; gap: 3px; } i { width: 15px; height: 8px; background: currentColor; } .is-made { background: none; box-shadow: inset 0 0 0 1.5px currentColor; } p { margin: 0; font-size: 12.5px; } }
+  .is-test .hl-wall i { background: var(--test); }
+
+  .btn:has(.hl-word) { gap: 0.3em; white-space: nowrap; &[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); } }
+  .drop :is(span, input) { min-width: 0; max-width: 100%; }
+  .hl-marks { rect { fill: #14140a; } .is-train { fill: #fbff9a; } .is-test { fill: #cfe6ff; } .bad { fill: #3a0f06; } }
+  .ps-key { flex-wrap: wrap; } .ps-key .note { color: var(--muted); }
+  .ps-stop a { position: relative; isolation: isolate; }
+  .ps-stop a.active { background: none; border-color: transparent; }
+  .ps-stop a.active::before { content: ''; position: absolute; z-index: -1; inset: -1.5px; border-radius: 6px; background: var(--slab); transform-origin: 0 0; }
+}
+
+.app-ui.ps.is-highlighter.is-moving {
+  /* rows on the lanes of the route and the canvas */
+  .ps-wire i { clip-path: inset(-10px 0); }
+  .ps-wire i::after, .ps-link > span i::after, .ps-link.is-one i::after { content: ''; position: absolute; inset: 0 0 auto -96px; height: 8px; background: linear-gradient(90deg, var(--cell) 0 8px, transparent 8px 14px, var(--cell) 14px 22px, transparent 22px 41px, var(--cell) 41px 49px, transparent 49px 68px, var(--cell) 68px 76px, transparent 76px) 0 0 / 96px 100%; }
+  .ps-wire i::after { top: -5.25px; }
+  .ps-link > span { position: static; }
+  .ps-link > span i { display: block; left: 0; right: 0; top: 18.5px; width: auto; height: 8px; overflow: hidden; }
+  .ps-link > span.is-test i { top: auto; bottom: 18.5px; }
+  .ps-link.is-one i { clip-path: inset(-10px 0); } .ps-link.is-one i::after { top: -5.5px; }
+  .ps-link .is-train, .ps-wire.is-train { --cell: var(--train); } .ps-link .is-test, .ps-wire.is-test { --cell: var(--test); }
+  .ps-link.is-one, .ps-wire.is-raw, .ps-wire.is-keep, .ps-wire.is-fit { --cell: var(--text); }
+  .ps-link > span i::after { animation: hl-run 3.4s linear infinite; }
+  .ps-link.is-one i::after { animation: hl-run 3.4s linear infinite; }
+  /* The route only moves as far as the work has come. */
+  .ps-wire i::after { display: none; animation: hl-run 3.8s linear infinite; }
+  .ps-stop.is-dataset.is-done ~ :is(.is-raw, .is-train, .is-test) i::after, .ps-stop.is-training.is-done ~ :is(.is-fit, .is-keep) i::after { display: block; }
+  .ps-stop.is-training.is-now ~ .is-test i::after { animation-play-state: paused; }
+  .ps-route:has(.ps-stop.is-training.is-now) .ps-wire.is-train i::after { animation-duration: 1.1s; }
+
+  /* the page's name is marked, then the page arrives */
+  .head h1 { animation: hl-patch 0.62s cubic-bezier(0.6, 0, 0.15, 1) backwards; }
+  .head p { animation: hl-fade 0.5s 0.18s backwards; }
+  [data-wait] { opacity: 0; }
+  [data-in] { animation: hl-rise 0.62s var(--out) calc(var(--turn, 0) * 55ms) backwards; }
+  .ps-recipe li[data-in], .ps-chain li[data-in] { animation-name: hl-lay; }
+  .ps-node[data-in] { animation-name: hl-grow; }
+  .ps-bench[data-in], .hl-stage[data-in] { animation: hl-fade 0.6s backwards; }
+  .bins[data-in], .bars[data-in], .spread[data-in], .flow[data-in], .ps-share[data-in], .ps-rank li[data-in] { animation: none; }
+
+  /* values grow from their base, and change height when another column is chosen */
+  .bins i { transform-origin: 50% 100%; transition: height 0.55s var(--out); }
+  .bins[data-in] i { animation: hl-up 0.7s var(--out) calc(var(--i, 0) * 18ms) backwards; }
+  .bars i { transform-origin: 0 50%; }
+  .bars[data-in] i { animation: hl-out 0.7s var(--out) backwards; }
+  .bars[data-in] li:nth-child(n + 3) i { animation-delay: 0.08s; } .bars[data-in] li:nth-child(n + 6) i { animation-delay: 0.16s; }
+  .spread[data-in] > div > span { transform-origin: 50% 100%; animation: hl-up 0.8s var(--out) calc(0.15s + var(--i, 0) * 26ms) backwards; }
+  .ps-share { overflow: hidden; }
+  .ps-share[data-in] i { transform-origin: 0 50%; animation: hl-out 0.7s var(--out) 0.15s backwards; }
+  .ps-share[data-in] i + i { transform-origin: 100% 50%; animation-delay: 0.5s; }
+
+  /* the highlighter goes over what a step set */
+  .is-after .is-hit { background: linear-gradient(var(--changed), var(--changed)) no-repeat 0 0 / 100% 100%; animation: hl-stroke 0.45s ease-out backwards; }
+  .is-after tr:nth-child(2) .is-hit { animation-delay: 60ms; } .is-after tr:nth-child(3) .is-hit { animation-delay: 120ms; } .is-after tr:nth-child(4) .is-hit { animation-delay: 180ms; }
+  .is-after tr:nth-child(5) .is-hit { animation-delay: 240ms; } .is-after tr:nth-child(6) .is-hit { animation-delay: 300ms; } .is-after tr:nth-child(7) .is-hit { animation-delay: 360ms; } .is-after tr:nth-child(8) .is-hit { animation-delay: 420ms; }
+  .ps-node > button { transition: box-shadow 0.25s, transform 0.25s var(--out); } .ps-node > button:hover { transform: translateY(-3px); }
+  .ps-plus { transition: transform 0.25s var(--out); } .ps-plus:hover, .ps-plus.is-on { transform: rotate(90deg); }
+  .ps-panel > :is(h2, .ps-scope, .ps-conf, .editor) { animation: hl-fade 0.35s backwards; }
+
+  /* training: bricks fall into place, and a stroke runs over the model being fitted */
+  .ps-in[data-in] .hl-wall i { animation: hl-fall 0.6s var(--out) calc(0.2s + var(--i) * 5ms) backwards; }
+  .ps-chain li { isolation: isolate; overflow: hidden; }
+  .ps-chain li.is-now::before { content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; width: 18%; background: linear-gradient(90deg, transparent, var(--changed)); animation: hl-sweep 1.7s linear infinite; }
+  .ps-chain li.is-now { border-color: var(--accent); }
+  .is-running .ps-chain ol::before { border: 0; width: 6px; margin-left: -1px; background: repeating-linear-gradient(var(--train) 0 7px, transparent 7px 12px); animation: hl-down 0.5s linear infinite; }
+
+  /* evaluation */
+  .ps-rank li i > i { transition: width 0.6s var(--out), background-color 0.25s; transform-origin: 0 50%; }
+  .ps-rank li[data-in] i > i { animation: hl-out 0.8s var(--out) calc(var(--turn, 0) * 55ms) backwards; }
+  .flow path { animation: hl-wipe 0.95s cubic-bezier(0.5, 0, 0.2, 1) backwards; } .flow path.bad { animation-delay: 0.18s; }
+  .flow .hl-marks { animation: hl-fade 0.6s 0.85s backwards; }
+  .flow g:last-of-type, .flow g:nth-last-of-type(2) { animation: hl-fade 0.4s 0.6s backwards; }
+
+  /* prediction: the light passes file, check, steps and model in turn */
+  .ps-line > li { overflow: clip; overflow-clip-margin: 40px; }
+  .ps-line > li::before { content: ''; position: absolute; inset: -1px -1px auto; height: 4px; background: var(--accent); transform: scaleX(0); }
+  .ps-line .is-model::before { background: #a7ab00; }
+  .ps-line:has(~ .sec) > li::before { animation: hl-pass 0.7s ease-in-out calc(var(--at) * 0.26s); }
+  .ps-line:has([aria-busy='true']) > li::before { animation: hl-pass 1.3s ease-in-out calc(var(--at) * 0.26s) infinite; }
+  .ps-line > li { --at: 0; } .ps-line > li:nth-child(2) { --at: 1; } .ps-line > li:nth-child(3) { --at: 2; } .ps-line > li:nth-child(4) { --at: 3; }
+  .ps-switch > div { transition: border-color 0.2s, box-shadow 0.2s, transform 0.25s var(--out); } .ps-switch > div:hover { transform: translateY(-2px); }
+
+  /* the assistant */
+  .ask-box { animation: hl-fade 0.35s backwards; }
+  .ask-box .sugg li, .ps-talk .sugg li { animation: hl-rise 0.5s var(--out) 0.15s backwards; } .sugg li:nth-child(2) { animation-delay: 0.21s !important; } .sugg li:nth-child(3) { animation-delay: 0.27s !important; } .sugg li:nth-child(4) { animation-delay: 0.33s !important; }
+  .msg { animation: hl-rise 0.4s var(--out) backwards; }
+  .chat:not(:has([type='submit'])) .msg.is-assistant:nth-last-child(2) p::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 4px; background: var(--accent); vertical-align: -2px; animation: hl-caret 0.9s steps(1) infinite; }
+
+  .btn { transition: background-color 0.15s, border-color 0.15s, transform 0.12s; } .btn:active:not(:disabled) { transform: scale(0.97); }
+  .drop { transition: border-color 0.2s, background-color 0.2s, transform 0.3s var(--out); } .drop.is-over { transform: scale(1.015); border-color: var(--accent); background: var(--accent-soft); }
+
+  /* paused: loops hold where they are, and nothing else plays */
+  &.is-resting {
+    :is(.ps-wire i, .ps-link i)::after { animation-play-state: paused; }
+    :is(.head h1, .head p, [data-in], [data-in] *, .is-hit, .flow *, .msg, .ask-box, .sugg li, .ps-panel > *, .ps-line > li)::before, :is(.head h1, .head p, [data-in], [data-in] *, .is-hit, .flow *, .msg, .ask-box, .sugg li, .ps-panel > *) { animation: none !important; }
+    .ps-chain li.is-now::before, .is-running .ps-chain ol::before { animation: none; }
+  }
+}
+@media (max-width: 860px) {
+  .app-ui.ps.is-highlighter {
+    .hl-stage { grid-template-columns: minmax(0, 1fr); }
+    .hl-core { min-height: 380px; }
+    .hl-side { padding: 0 16px 18px; h2 { font-size: 22px; } }
+    .hl-key { padding-inline: 16px; }
+    .hl-wall { margin-top: 14px; }
+    .hl-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}

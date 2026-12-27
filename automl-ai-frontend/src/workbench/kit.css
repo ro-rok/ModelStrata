@@ -1,0 +1,12 @@
+/* Small repairs every design needs, on top of the app's own controls. */
+.app-ui {
+  small { font-size: 12px; }
+  input[type='file']::file-selector-button {
+    min-height: 32px; margin-right: 12px; padding: 4px 12px; font: inherit; font-weight: 550; cursor: pointer;
+    color: var(--text); background: var(--surface); border: 1px solid var(--ctl); border-radius: var(--r);
+  }
+  input[type='file']::file-selector-button:hover { background: var(--hover); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+  .n { text-align: right; }
+  .check { min-height: 24px; }
+}

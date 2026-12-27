@@ -1,82 +1,73 @@
-from fastapi import APIRouter, HTTPException
+import os
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from typing import Optional
-from ..utils.groq_assistant import build_prompt, stream_groq_response
-from app.utils.mongodb_client import get_session
-from app.utils.session_data import load_session_data
-from app.utils.logger import log
-import os
-from dotenv import load_dotenv
+from pydantic import BaseModel, Field
 
-load_dotenv()
+from app import config, sessions, store
+from app.ml.recipe import recipe_hash
+from app.utils import groq_assistant
+from app.utils import mongodb_client as db
+from app.utils.logger import log
+
 router = APIRouter()
 
 
+class PromptContext(BaseModel):
+    currentStep: str = Field("upload", max_length=40)
+    column: Optional[str] = Field(None, max_length=500)
+
+
 class AssistantRequest(BaseModel):
-    session_id: str
-    prompt: str
-    context: Optional[dict] = None
+    prompt: str = Field(min_length=1, max_length=2000)
+    context: PromptContext = PromptContext()
+
+
+def _facts(session: store.Session) -> dict:
+    payload = db.load_results(session.session_id)
+    return {
+        "df": session.df, "recipe": session.recipe, "results": payload,
+        "stale": bool(payload) and payload.get("recipe_hash") != recipe_hash(session.recipe),
+        "prediction": session.last_prediction,
+    }
+
+
+@router.get("/context")
+def context(page: str = Query("assistant", max_length=40), column: Optional[str] = Query(None, max_length=500),
+            session: store.Session = Depends(sessions.require_session)):
+    """Exactly what a question would send to the provider, apart from the question itself."""
+    return {
+        "provider": "Groq",
+        "model": os.getenv("GROQ_MODEL") or groq_assistant.DEFAULT_GROQ_MODEL,
+        "configured": bool(config.GROQ_API_KEY),
+        "facts": groq_assistant.build_context(page, _facts(session), column),
+    }
 
 
 @router.post("/suggest")
-async def suggest(req: AssistantRequest):
-    """
-    Stream AI assistant suggestions token-by-token.
-    
-    Requirements: 12.1, 12.2, 12.6, 14.10
-    """
-    log.info(f"Assistant request for session {req.session_id}")
-    
-    # Get session from MongoDB
-    session = get_session(req.session_id)
-    if not session:
-        raise HTTPException(
-            status_code=404,
-            detail="Session not found. Your session may have expired."
-        )
-    
-    # Get API key
-    api_key = os.getenv("GROQ_API_KEY") or ""
+async def suggest(request: AssistantRequest, session: store.Session = Depends(sessions.require_session)):
+    """Stream an answer."""
+    api_key = config.GROQ_API_KEY
     if not api_key:
-        log.error("GROQ_API_KEY not set")
-        raise HTTPException(
-            status_code=500,
-            detail="AI assistant is not configured. Please contact support."
-        )
+        raise sessions.error(503, "ASSISTANT_UNAVAILABLE",
+                             "The assistant is not configured on this server. Everything else works without it.")
 
-    try:
-        current_step = (req.context or {}).get("currentStep", "upload")
+    def prepare():
+        return groq_assistant.build_prompt(
+            request.context.currentStep, _facts(session), request.prompt, request.context.column)
 
-        # Reading and summarising a large table takes time, so it runs off the event loop
-        def prepare():
-            return build_prompt(current_step, load_session_data(req.session_id, session), req.prompt)
+    messages = await run_in_threadpool(prepare)
 
-        messages = await run_in_threadpool(prepare)
-        
-        # Stream response
-        async def generate():
-            try:
-                async for token in stream_groq_response(api_key, messages):
-                    yield f"data: {token}\n\n"
-                yield "data: [DONE]\n\n"
-            except Exception as e:
-                log.error(f"Error streaming response: {str(e)}")
-                yield "data: Error: The assistant could not answer.\n\n"
-        
-        return StreamingResponse(
-            generate(),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-            }
-        )
-        
-    except Exception as e:
-        log.error(f"Error in suggest: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="The assistant could not read this session."
-        )
+    async def generate():
+        try:
+            async for token in groq_assistant.stream_groq_response(api_key, messages):
+                yield f"data: {token}\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as exc:
+            log.error("Assistant stream failed", error=type(exc).__name__)
+            yield "data: Error: The assistant could not answer.\n\n"
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "Connection": "keep-alive"})

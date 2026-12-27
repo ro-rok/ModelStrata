@@ -1,5 +1,6 @@
 // The standing core. Real cells as bricks around a cylinder: one sector per column, ten rows to a course, forty courses to a layer.
 // Drawn with three.js when there is a graphics card, and as a Canvas 2D projection of the same model when there is not.
+import run from './run.json';
 import { isMissing } from '../data/format';
 import type { Frame } from '../data/types';
 import { colourIndex, mix, normaliser, PER, readPalette, rgb, type Reading, type Rgb } from './cells';
@@ -10,9 +11,9 @@ const R = 19.1;
 const COURSES = 40;
 const SEAM = 1.3;
 const CAP_H = 2.4;
-/** The recorded run scored 80 held-out rows. Logistic Regression was right on 58. Which rows was not recorded, so the ring shows counts only. */
-export const HELD_OUT = 80;
-export const RIGHT = 58;
+/** One engine run on the sample table (run.json, checked by a backend test). The ring shows counts, not which rows. */
+export const HELD_OUT = run.heldOut;
+export const RIGHT = run.right;
 
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => 1 - (1 - t) ** 3;
@@ -112,7 +113,7 @@ function stackAt(p: number) {
 }
 
 /** Without a graphics card, WebGL runs on the processor at a few frames a second. Canvas 2D looks better there. */
-function hasGraphicsCard() {
+export function hasGraphicsCard() {
   try {
     const g = document.createElement('canvas').getContext('webgl2');
     if (!g) return false;

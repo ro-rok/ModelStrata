@@ -60,22 +60,3 @@ export interface TransformOp {
 }
 export type Op = CleanOp | TransformOp;
 
-export interface TrainingResult {
-  model_id: string;
-  model_name: string;
-  model_type: string;
-  metrics: Record<string, number>;
-  confusion_matrix: number[][] | null;
-  training_time: number;
-  trained_at: string;
-}
-export interface TrainingJob {
-  job_id: string;
-  status: 'pending' | 'running' | 'completed' | 'failed';
-  progress: number;
-  current_model: string | null;
-  current_iteration: number;
-  total_iterations: number;
-  results?: TrainingResult[];
-  error?: { message: string; suggested_action: string } | null;
-}

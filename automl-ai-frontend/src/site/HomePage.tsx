@@ -7,13 +7,14 @@ import { useKeepAwake } from '../state/server';
 import { Histogram } from '../ui/charts';
 import { Icon, Mark } from '../ui/Icon';
 import { useTheme } from '../ui/theme';
+import run from './run.json';
 import { paintCells, readPalette, type Reading } from './cells';
 import { mountFormation } from './formation';
 import { onResize } from './onResize';
 import { BASE, EXAMPLE, FRAMES } from './sample';
 import '../styles/site.css';
 
-const REPO = 'https://github.com/ro-rok/AutoML-AI';
+const REPO = 'https://github.com/ro-rok/ModelStrata';
 const [FILE, CLEANED] = FRAMES;
 const GAPS = describe(FILE)
   .filter((c) => c.missing)
@@ -50,7 +51,7 @@ function Top() {
     <header className={`top ${solid ? 'is-solid' : ''}`} ref={bar}>
       <Link className="brand" to="/">
         <Mark />
-        AutomatedML AI
+        ModelStrata
       </Link>
       <nav aria-label="Site" id="site-nav" className={open ? 'open' : ''}>
         <ul onClick={() => setOpen(false)}>
@@ -79,7 +80,7 @@ function Top() {
       >
         <Icon name="sun" size={18} />
       </button>
-      <Link className="btn solid sm" to="/upload">
+      <Link className="btn solid sm" to="/workspace">
         Open the app
       </Link>
       <button
@@ -145,11 +146,11 @@ function Formation() {
           </h1>
           <div className="intro">
             <p className="lead">
-              AutomatedML turns a CSV into a table a model can learn from. Fill the gaps, convert the columns, then
+              ModelStrata turns a CSV into a table a model can learn from. Fill the gaps, convert the columns, then
               train and compare up to eight models. No code.
             </p>
             <div className="cta">
-              <Link className="btn solid" to="/upload">
+              <Link className="btn solid" to="/workspace">
                 Open the app
               </Link>
               <a className="btn" href="#how">
@@ -186,7 +187,7 @@ function Formation() {
             </p>
             <p>
               Filled values keep one highlight colour in every table and chart, so an estimate is never mistaken for a
-              reading.
+              reading. In the app the averages are learned from the training rows only.
             </p>
           </div>
         </section>
@@ -207,12 +208,14 @@ function Formation() {
           <div>
             <h2 id="p4">The models sit on top</h2>
             <p>
-              In one run on this file, three models were scored on 80 rows held back from training. Logistic Regression
-              had the best accuracy, 0.725. XGBoost had the best F1, 0.639.
+              The app&rsquo;s engine fitted these steps and a Logistic Regression on {int(FILE.rows.length - run.heldOut)}{' '}
+              rows, then scored the {run.heldOut} it had not seen. It got {run.right} right, with a ROC-AUC of{' '}
+              {run.rocAuc.toFixed(2)}.
             </p>
             <p>
-              The ring shows how many of the 80 it got right. It is one split, recorded on 7 December 2026, so a gap of
-              a few rows could be chance.
+              The ring shows that count. Always answering the commoner class would get about{' '}
+              {Math.round(run.heldOut * Math.max(run.positiveShare, 1 - run.positiveShare))}. It is one split of a
+              made-up file, not a claim about real data.
             </p>
           </div>
         </section>
@@ -345,7 +348,7 @@ function Options() {
         <div className="head">
           <h2 id="s-opt">See each option before you choose</h2>
           <p>
-            Income is missing in {income.missing} rows. These are four of the seven ways to handle that, worked out on
+            Income is missing in {income.missing} rows. These are four ways to handle that, worked out on
             the same data. The highlighted bars are the values each one would add.
           </p>
         </div>
@@ -379,7 +382,7 @@ function Options() {
           that is easy to see.
         </p>
         <p className="gap">
-          <Link className="btn" to="/upload">
+          <Link className="btn" to="/workspace">
             Try it on a file
           </Link>
         </p>
@@ -393,7 +396,7 @@ function Word() {
   const theme = useTheme((s) => s.theme);
   useEffect(() => {
     const cv = ref.current!;
-    const text = 'AutomatedML';
+    const text = 'ModelStrata';
     let width = 0;
     let live = true;
     const draw = () => {
@@ -429,13 +432,13 @@ function Word() {
       stop();
     };
   }, [theme]);
-  return <canvas ref={ref} role="img" aria-label="AutomatedML, spelled out in cells from the sample file" />;
+  return <canvas ref={ref} role="img" aria-label="ModelStrata, spelled out in cells from the sample file" />;
 }
 
 export default function HomePage() {
   useKeepAwake(); // the server sleeps when idle, so it is woken while people read
   useEffect(() => {
-    document.title = 'AutomatedML AI: prepare data and train models without code';
+    document.title = 'ModelStrata: prepare data and train models without code';
   }, []);
   return (
     <div className="site">
@@ -455,20 +458,21 @@ export default function HomePage() {
                 <h3>What you can do</h3>
                 <ul className="ruled">
                   <li>Upload a CSV or XLSX file and see every column, gap and distribution.</li>
-                  <li>Plan fills, encoding and scaling, see the effect, then apply them together.</li>
-                  <li>Undo applied steps, one at a time or all at once.</li>
-                  <li>Train up to eight classifiers on the same split and compare them on five measures.</li>
-                  <li>Ask an AI assistant about your columns and scores.</li>
+                  <li>Build an ordered pipeline and see which rows, columns and values each step changes.</li>
+                  <li>Save the pipeline as a recipe file, and load it again later.</li>
+                  <li>Train up to eight classifiers on the same split and compare them on six measures.</li>
+                  <li>Score new files with a fitted model and download the predictions.</li>
+                  <li>Ask an AI assistant about summaries of your columns and scores.</li>
                   <li>Download the prepared table.</li>
                 </ul>
               </div>
               <div>
                 <h3>Good to know</h3>
                 <ul className="ruled">
-                  <li>It predicts columns with exactly two values, such as yes and no stored as 1 and 0.</li>
+                  <li>It predicts columns with exactly two values, such as yes and no.</li>
+                  <li>Fitted models are held in memory for a short time, then need training again.</li>
                   <li>
-                    Files can be up to 100 MB, though very large ones can take too long for the server. They are kept
-                    for up to 7 days.
+                    Files can be up to 15 MB. They are kept for up to 7 days.
                   </li>
                   <li>Do not upload sensitive or personal information.</li>
                   <li>The server sleeps when nobody uses it. Waking it can take up to a minute.</li>
@@ -485,7 +489,7 @@ export default function HomePage() {
                 <h2 id="s-end">Start with a sample file</h2>
                 <p className="lead">There are three, and each opens with one click.</p>
               </div>
-              <Link className="btn solid" to="/upload">
+              <Link className="btn solid" to="/workspace">
                 Open the app
               </Link>
             </div>
@@ -496,7 +500,7 @@ export default function HomePage() {
       <footer>
         <div className="wrap">
           <p>
-            AutomatedML AI by <a href="https://github.com/ro-rok">Rohan</a> © {new Date().getFullYear()}
+            ModelStrata by <a href="https://github.com/ro-rok">Rohan</a> © {new Date().getFullYear()}
           </p>
           <ul>
             <li>
