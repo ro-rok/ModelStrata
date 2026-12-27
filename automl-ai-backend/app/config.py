@@ -34,6 +34,9 @@ ALLOWED_ORIGINS = origins(
 )
 
 REQUEST_TIMEOUT_DEFAULT = _int("REQUEST_TIMEOUT_DEFAULT", 30)
+# A case study's live run fits one model both ways, loading the libraries first on a server that has just started.
+# Kept below the 90 seconds the web app waits.
+LIVE_RUN_TIMEOUT = _int("LIVE_RUN_TIMEOUT", 75)
 
 # Rate limits, requests per minute
 RATE_LIMIT_UPLOAD_PER_SESSION = _int("RATE_LIMIT_UPLOAD_PER_SESSION", 2)

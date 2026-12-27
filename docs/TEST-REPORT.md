@@ -5,8 +5,8 @@ Before it was added the same machine gave 308 backend, 53 frontend and 3 browser
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Backend | `python -m pytest` | 333 passed |
-| Backend with the add-on off | `ANIEXPLORER_ENABLED=0 python -m pytest --ignore=tests/aniexplorer` | 216 passed, 4 skipped (they call AniExplorer routes) |
+| Backend | `python -m pytest` | 334 passed |
+| Backend with the add-on off | `ANIEXPLORER_ENABLED=0 python -m pytest --ignore=tests/aniexplorer` | 217 passed, 4 skipped (they call AniExplorer routes) |
 | Python lint | `ruff check --select F,E9 app tests scripts` | no problems |
 | Frontend units | `npm test` | 63 passed |
 | Type check | `npx tsc -b` | no errors |
@@ -53,5 +53,4 @@ motion checks. Their scripts are in the release archive, not in this repository.
 - Behaviour on Render or Vercel, including memory and speed on their hardware.
 - Safari, Firefox and real phones. Screen readers. No full accessibility audit was run.
 - A real assistant answer.
-- The case study's live run on Render.
 - A real MongoDB since the latest backend changes.

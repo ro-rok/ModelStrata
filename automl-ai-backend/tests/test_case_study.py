@@ -3,13 +3,14 @@ import hashlib
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from app import case_studies, sessions, store
+from app import case_studies, config, sessions, store
 from app.case_studies.stroke import experiment
 from app.ml.audit import audit, findings
 from app.ml.errors import PipelineError
@@ -257,6 +258,20 @@ def test_the_faulty_recipe_can_be_checked_but_not_saved(client, stroke):
         assert response.status_code == 422
         assert response.json()["detail"]["error"] == "LEAKAGE_BALANCE_BEFORE_SPLIT"
     assert api.get("/recipe").json()["recipe"] == before
+
+
+def test_live_run_has_its_own_time_limit(client, monkeypatch):
+    def slow(seed):
+        time.sleep(0.4)
+        return {"seed": seed}
+
+    monkeypatch.setattr(experiment, "live", slow)
+    monkeypatch.setattr(config, "REQUEST_TIMEOUT_DEFAULT", 0.05)
+    assert client.post("/case-studies/stroke-leakage/live", json={}).status_code == 200
+
+    monkeypatch.setattr(config, "LIVE_RUN_TIMEOUT", 0.05)
+    refused = client.post("/case-studies/stroke-leakage/live", json={})
+    assert refused.status_code == 504 and refused.json()["detail"]["error"] == "REQUEST_TIMEOUT"
 
 
 def test_a_leak_is_reported_on_any_table(client):

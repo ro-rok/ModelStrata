@@ -11,16 +11,16 @@
 - The suggested target is simply the last column and may not have two values.
 
 - The leakage audit checks step order against the split only, not the columns, duplicate rows, groups or time.
-- The case study's live run took 2 to 3 seconds locally with libraries loaded and 13 to 20 from a cold start, with a
-  peak of about 190 MB for a process running only it. It has not been measured on Render; on a small shared CPU it may exceed the 30 second limit, in which case the recorded figures
-  still show.
+- The case study's live run took 28 seconds the first time and 14 with libraries loaded on Render (27 December 2026,
+  one measurement each). It has its own limit of 75 seconds (`LIVE_RUN_TIMEOUT`); if it is exceeded, or the server is
+  busy, the recorded figures still show. Locally its peak was about 190 MB for a process running only it.
 
 ## Hosting
 
 - Fitted models and jobs live in one process. A restart, sleep or redeploy loses them; more than one process or
   instance would break prediction and job status.
 - Training runs one job at a time, with up to three queued or running.
-- Previews, predictions and PDF export must finish within 30 seconds.
+- Previews, predictions and PDF export must finish within 30 seconds. Only the case study's live run has longer.
 
 ## Resources (measured locally, not on Render)
 
