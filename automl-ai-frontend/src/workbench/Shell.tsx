@@ -19,7 +19,8 @@ export function Shell({ path, ready, banner, children }: ShellProps) {
   const wide = useMedia('(min-width: 1180px)');
   const ask = useAskBox(wide);
   // The Assistant screen is the same conversation at full size.
-  const boxed = path !== 'assistant';
+  // Case studies are reading pages about their own data, not about the open file.
+  const boxed = path !== 'assistant' && !path.startsWith('case-studies');
   const motion = useMotion();
   const live = motion.live;
   const frame = useMarker(path, live);

@@ -208,7 +208,7 @@ class TrainingRun:
     holdout: pd.DataFrame        # the untouched test rows as uploaded
 
 
-def _metrics(y_true: np.ndarray, scores: np.ndarray, predicted: np.ndarray) -> tuple[dict, list]:
+def score_metrics(y_true: np.ndarray, scores: np.ndarray, predicted: np.ndarray) -> tuple[dict, list]:
     values = {
         "accuracy": load().accuracy_score(y_true, predicted),
         "precision": load().precision_score(y_true, predicted, zero_division=0),
@@ -294,7 +294,7 @@ def train(df: pd.DataFrame, recipe: Recipe, model_keys: list[str], on_progress=l
                 raise PipelineError(
                     "The test rows that can be scored contain only one target value, so the scores are undefined.",
                     "TOO_FEW_ROWS")
-            metrics, confusion = _metrics(truth, scored.scores, scored.predicted)
+            metrics, confusion = score_metrics(truth, scored.scores, scored.predicted)
             unscored_counts.append(len(holdout) - len(scored.rows))
             entry.update(metrics=metrics, confusion_matrix=confusion, warnings=notes,
                          test_rows=len(scored.rows), test_positive=int(truth.sum()),

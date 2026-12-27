@@ -20,6 +20,8 @@ Live site: <https://modelstrata.vercel.app/> (deployed from `main`)
 | **Data transformation** | Drop columns or rows, fill gaps, encode text, reduce skew, scale, balance classes |
 | **Training and comparison** | Eight classifiers on one stratified split with a chosen seed: accuracy, precision, recall, F1, ROC-AUC, average precision, confusion matrix |
 | **Prediction Studio** | Score a new CSV with the fitted steps and model, with a reason for every row that cannot be scored |
+| **Leakage audit** | A recipe that prepares or balances before the split is drawn, explained and refused, with a one-click correction |
+| **Case studies** | A recorded, reproducible benchmark that opens in the workbench |
 | **Recipes** | Export and import the pipeline as a small JSON file, without data or learned values; download prepared data and a PDF report |
 | **LLM explanations** | Optional, through Groq. It is sent summaries, never rows, and you can read exactly what is sent before asking |
 
@@ -28,7 +30,26 @@ Live site: <https://modelstrata.vercel.app/> (deployed from `main`)
 | ![Workspace showing the open table as layers, one for each pipeline step](docs/media/workspace.webp) | ![Training screen: training rows on the left, test rows kept aside on the right](docs/media/training.webp) |
 | ![Evaluation screen ranking the trained models by ROC-AUC](docs/media/evaluation.webp) | ![Prediction Studio with scored rows and their probabilities](docs/media/prediction-studio.webp) |
 
-## Data leakage audit
+## Case study: the 99% illusion
+
+[The 99% Accuracy Illusion](docs/case-studies/stroke/README.md) is a worked example inside the app: a stroke prediction
+notebook that balanced the classes before splitting, rebuilt as two pipelines you can open in the workbench.
+
+![The case study, the leaking pipeline, the correction and the results side by side](docs/media/case-study.gif)
+
+| Random Forest, mean of 10 splits | Contaminated, as reported | Faulty order, real unseen rows | Corrected |
+| --- | --- | --- | --- |
+| ROC-AUC | 0.993 | 0.792 | 0.785 |
+| PR-AUC | 0.994 | 0.145 | 0.132 |
+
+The first column is measured on a test set containing synthetic rows and is not a result. Only the last two are
+measured on the same rows. It is not a medical tool.
+
+| | |
+| --- | --- |
+| ![Case study page with the three headline figures](docs/media/case-study.webp) | ![Workbench showing the leakage audit on the faulty pipeline](docs/media/case-study-leak.webp) |
+
+## Leakage in the earlier version
 
 The earlier version of this project prepared and oversampled the whole table before splitting it, so information from
 the test rows reached the models and the reported scores were not what the same models did on new rows. The workbench
@@ -126,7 +147,7 @@ host. Full list: [known limitations](docs/KNOWN-LIMITATIONS.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/ML-PIPELINE-METHODOLOGY.md) ·
 [Model capabilities](docs/MODEL-CAPABILITY-MATRIX.md) · [API](docs/API-CONTRACTS.md) ·
-[Experiment](docs/EXPERIMENT-RESULTS.md) · [Test report](docs/TEST-REPORT.md) ·
+[Experiment](docs/EXPERIMENT-RESULTS.md) · [Case study](docs/case-studies/stroke/README.md) · [Test report](docs/TEST-REPORT.md) ·
 [Security and privacy](docs/SECURITY-AND-PRIVACY.md) · [Deployment](docs/DEPLOYMENT-GUIDE.md) ·
 [Limitations](docs/KNOWN-LIMITATIONS.md)
 

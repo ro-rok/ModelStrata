@@ -7,7 +7,8 @@ import json
 import re
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (BaseModel, ConfigDict, Field, ValidationError, field_validator, model_serializer,
+                      model_validator)
 
 from app.config import MAX_COLUMNS, MAX_STEPS
 from app.ml.errors import PipelineError
@@ -25,6 +26,16 @@ class _Strict(BaseModel):
 
 class _Step(_Strict):
     id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_\-]+$")
+    # Runs on the whole table, test rows included. Only ever a description of a leaking pipeline: the audit
+    # reports it and the engine refuses to run it. Left out of the JSON when false, so old recipes do not change.
+    before_split: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_default(self, handler):
+        data = handler(self)
+        if not data.get("before_split"):
+            data.pop("before_split", None)
+        return data
 
 
 class _ColumnStep(_Step):

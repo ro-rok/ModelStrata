@@ -1,0 +1,1523 @@
+{
+ "benchmark_version": "1.0.0",
+ "recorded_on": "2026-12-27",
+ "command": "python -m experiments.stroke_case_study",
+ "environment": {
+  "python": "3.11.18",
+  "system": "Darwin",
+  "machine": "arm64",
+  "scikit-learn": "1.9.1",
+  "imbalanced-learn": "0.14.2",
+  "xgboost": "3.2.0",
+  "lightgbm": "4.7.0",
+  "numpy": "2.4.6",
+  "pandas": "3.1.2",
+  "scipy": "1.17.1"
+ },
+ "data": {
+  "file": "stroke.csv",
+  "sha256": "644d473b05d2797006bd94865e4f8bb057f0c721617911613c82c8fcfc707420",
+  "rows": 5110,
+  "columns": 12,
+  "positive": 249,
+  "negative": 4861,
+  "missing_bmi": 201,
+  "name": "Stroke Prediction Dataset",
+  "author": "fedesoriano",
+  "url": "https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset",
+  "licence": "Data files © Original Authors",
+  "terms": "Use only for educational purposes. Credit the author.",
+  "origin": "Confidential Source (the publisher does not name it)"
+ },
+ "config": {
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "reference_seed": 42,
+  "test_size": 0.2,
+  "positive_prevalence": 0.0487
+ },
+ "pipelines": {
+  "incorrect": {
+   "recipe": {
+    "format": "automatedml-recipe",
+    "recipe_version": 1,
+    "target": "stroke",
+    "positive_class": "1",
+    "split": {
+     "test_size": 0.2,
+     "seed": 42
+    },
+    "steps": [
+     {
+      "id": "drop-id",
+      "before_split": true,
+      "columns": [
+       "id"
+      ],
+      "op": "drop_columns"
+     },
+     {
+      "id": "fill-bmi",
+      "before_split": true,
+      "columns": [
+       "bmi"
+      ],
+      "op": "impute",
+      "method": "median",
+      "value": null
+     },
+     {
+      "id": "encode",
+      "before_split": true,
+      "columns": [
+       "gender",
+       "ever_married",
+       "work_type",
+       "Residence_type",
+       "smoking_status"
+      ],
+      "op": "encode",
+      "method": "onehot",
+      "drop_first": false
+     },
+     {
+      "id": "balance",
+      "before_split": true,
+      "op": "resample",
+      "method": "smote"
+     },
+     {
+      "id": "scale",
+      "columns": [
+       "age",
+       "avg_glucose_level",
+       "bmi"
+      ],
+      "op": "scale",
+      "method": "standard"
+     }
+    ],
+    "required_columns": [
+     {
+      "name": "gender",
+      "kind": "text"
+     },
+     {
+      "name": "age",
+      "kind": "numeric"
+     },
+     {
+      "name": "hypertension",
+      "kind": "numeric"
+     },
+     {
+      "name": "heart_disease",
+      "kind": "numeric"
+     },
+     {
+      "name": "ever_married",
+      "kind": "text"
+     },
+     {
+      "name": "work_type",
+      "kind": "text"
+     },
+     {
+      "name": "Residence_type",
+      "kind": "text"
+     },
+     {
+      "name": "avg_glucose_level",
+      "kind": "numeric"
+     },
+     {
+      "name": "bmi",
+      "kind": "numeric"
+     },
+     {
+      "name": "smoking_status",
+      "kind": "text"
+     }
+    ],
+    "models": [
+     "logistic",
+     "random_forest",
+     "decision_tree",
+     "knn",
+     "svm",
+     "xgboost",
+     "lightgbm",
+     "naive_bayes"
+    ]
+   },
+   "audit": {
+    "passed": false,
+    "findings": [
+     {
+      "step_id": "fill-bmi",
+      "step": 2,
+      "op": "impute",
+      "code": "LEAKAGE_FIT_BEFORE_SPLIT",
+      "severity": "moderate",
+      "title": "A step learns from every row before the split",
+      "detail": "It takes the median used to fill gaps from the whole table, so the test rows help prepare the data the model learns from.",
+      "fix": "Split first, fit this step on the training rows, then apply it to the test rows."
+     },
+     {
+      "step_id": "encode",
+      "step": 3,
+      "op": "encode",
+      "code": "LEAKAGE_FIT_BEFORE_SPLIT",
+      "severity": "moderate",
+      "title": "A step learns from every row before the split",
+      "detail": "It takes the list of categories from the whole table, so the test rows help prepare the data the model learns from.",
+      "fix": "Split first, fit this step on the training rows, then apply it to the test rows."
+     },
+     {
+      "step_id": "balance",
+      "step": 4,
+      "op": "resample",
+      "code": "LEAKAGE_BALANCE_BEFORE_SPLIT",
+      "severity": "critical",
+      "title": "Classes are balanced before the split",
+      "detail": "Synthetic rows are interpolated between real rows, including rows that then become test rows, and land on both sides of the split. The test set is no longer new to the model and no longer has the real class balance.",
+      "fix": "Split first, then balance the training rows only."
+     }
+    ],
+    "checks": [
+     {
+      "label": "Nothing that learns from the data runs before the split",
+      "passed": false
+     },
+     {
+      "label": "Classes are balanced after the split, on training rows only",
+      "passed": false
+     }
+    ],
+    "scope": "This audit checks the order of preparation steps against the split. It cannot see leakage that is already in the columns, such as a value recorded after the outcome, the same record appearing twice, or rows that share a person or a time period.",
+    "has_balancing": true
+   }
+  },
+  "corrected": {
+   "recipe": {
+    "format": "automatedml-recipe",
+    "recipe_version": 1,
+    "target": "stroke",
+    "positive_class": "1",
+    "split": {
+     "test_size": 0.2,
+     "seed": 42
+    },
+    "steps": [
+     {
+      "id": "drop-id",
+      "columns": [
+       "id"
+      ],
+      "op": "drop_columns"
+     },
+     {
+      "id": "fill-bmi",
+      "columns": [
+       "bmi"
+      ],
+      "op": "impute",
+      "method": "median",
+      "value": null
+     },
+     {
+      "id": "encode",
+      "columns": [
+       "gender",
+       "ever_married",
+       "work_type",
+       "Residence_type",
+       "smoking_status"
+      ],
+      "op": "encode",
+      "method": "onehot",
+      "drop_first": false
+     },
+     {
+      "id": "scale",
+      "columns": [
+       "age",
+       "avg_glucose_level",
+       "bmi"
+      ],
+      "op": "scale",
+      "method": "standard"
+     },
+     {
+      "id": "balance",
+      "op": "resample",
+      "method": "smote"
+     }
+    ],
+    "required_columns": [
+     {
+      "name": "gender",
+      "kind": "text"
+     },
+     {
+      "name": "age",
+      "kind": "numeric"
+     },
+     {
+      "name": "hypertension",
+      "kind": "numeric"
+     },
+     {
+      "name": "heart_disease",
+      "kind": "numeric"
+     },
+     {
+      "name": "ever_married",
+      "kind": "text"
+     },
+     {
+      "name": "work_type",
+      "kind": "text"
+     },
+     {
+      "name": "Residence_type",
+      "kind": "text"
+     },
+     {
+      "name": "avg_glucose_level",
+      "kind": "numeric"
+     },
+     {
+      "name": "bmi",
+      "kind": "numeric"
+     },
+     {
+      "name": "smoking_status",
+      "kind": "text"
+     }
+    ],
+    "models": [
+     "logistic",
+     "random_forest",
+     "decision_tree",
+     "knn",
+     "svm",
+     "xgboost",
+     "lightgbm",
+     "naive_bayes"
+    ]
+   },
+   "audit": {
+    "passed": true,
+    "findings": [],
+    "checks": [
+     {
+      "label": "Nothing that learns from the data runs before the split",
+      "passed": true
+     },
+     {
+      "label": "Classes are balanced after the split, on training rows only",
+      "passed": true
+     }
+    ],
+    "scope": "This audit checks the order of preparation steps against the split. It cannot see leakage that is already in the columns, such as a value recorded after the outcome, the same record appearing twice, or rows that share a person or a time period.",
+    "has_balancing": true
+   }
+  }
+ },
+ "composition": {
+  "contaminated": {
+   "rows_before_balancing": 5110,
+   "rows_after_balancing": 9722,
+   "train": {
+    "positive": 3889,
+    "negative": 3888
+   },
+   "test": {
+    "positive": 972,
+    "negative": 973,
+    "synthetic": 931,
+    "synthetic_positive": 931
+   }
+  },
+  "corrected": {
+   "train": {
+    "positive": 199,
+    "negative": 3889
+   },
+   "train_balanced": {
+    "positive": 3889,
+    "negative": 3889
+   },
+   "test": {
+    "positive": 50,
+    "negative": 972,
+    "synthetic": 0,
+    "synthetic_positive": 0
+   }
+  }
+ },
+ "results": {
+  "logistic": {
+   "name": "Logistic Regression",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.7775,
+     "precision": 0.7552,
+     "recall": 0.8213,
+     "f1": 0.7868,
+     "roc_auc": 0.852,
+     "average_precision": 0.8074
+    },
+    "std": {
+     "accuracy": 0.0093,
+     "precision": 0.0088,
+     "recall": 0.0168,
+     "f1": 0.0098,
+     "roc_auc": 0.0066,
+     "average_precision": 0.0087
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.7805,
+      "precision": 0.7643,
+      "recall": 0.8107,
+      "f1": 0.7868,
+      "roc_auc": 0.8573,
+      "average_precision": 0.8159
+     },
+     "confusion_matrix": [
+      [
+       730,
+       243
+      ],
+      [
+       184,
+       788
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.7366,
+     "precision": 0.1327,
+     "recall": 0.792,
+     "f1": 0.2273,
+     "roc_auc": 0.8351,
+     "average_precision": 0.2137
+    },
+    "std": {
+     "accuracy": 0.0132,
+     "precision": 0.0075,
+     "recall": 0.062,
+     "f1": 0.013,
+     "roc_auc": 0.0237,
+     "average_precision": 0.0398
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.7524,
+      "precision": 0.1413,
+      "recall": 0.8,
+      "f1": 0.2402,
+      "roc_auc": 0.8408,
+      "average_precision": 0.2582
+     },
+     "confusion_matrix": [
+      [
+       729,
+       243
+      ],
+      [
+       10,
+       40
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.7381,
+     "precision": 0.1323,
+     "recall": 0.784,
+     "f1": 0.2264,
+     "roc_auc": 0.8352,
+     "average_precision": 0.2075
+    },
+    "std": {
+     "accuracy": 0.0129,
+     "precision": 0.0086,
+     "recall": 0.0698,
+     "f1": 0.0151,
+     "roc_auc": 0.0196,
+     "average_precision": 0.0358
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.7505,
+      "precision": 0.1404,
+      "recall": 0.8,
+      "f1": 0.2388,
+      "roc_auc": 0.8451,
+      "average_precision": 0.2832
+     },
+     "confusion_matrix": [
+      [
+       727,
+       245
+      ],
+      [
+       10,
+       40
+      ]
+     ]
+    }
+   }
+  },
+  "random_forest": {
+   "name": "Random Forest",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.9704,
+     "precision": 0.9911,
+     "recall": 0.9492,
+     "f1": 0.9697,
+     "roc_auc": 0.9927,
+     "average_precision": 0.994
+    },
+    "std": {
+     "accuracy": 0.0014,
+     "precision": 0.0025,
+     "recall": 0.0038,
+     "f1": 0.0015,
+     "roc_auc": 0.0015,
+     "average_precision": 0.0011
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9717,
+      "precision": 0.9893,
+      "recall": 0.9537,
+      "f1": 0.9712,
+      "roc_auc": 0.9942,
+      "average_precision": 0.9951
+     },
+     "confusion_matrix": [
+      [
+       963,
+       10
+      ],
+      [
+       45,
+       927
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.9453,
+     "precision": 0.1937,
+     "recall": 0.042,
+     "f1": 0.0678,
+     "roc_auc": 0.7923,
+     "average_precision": 0.1454
+    },
+    "std": {
+     "accuracy": 0.0029,
+     "precision": 0.12,
+     "recall": 0.0346,
+     "f1": 0.052,
+     "roc_auc": 0.0166,
+     "average_precision": 0.0251
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.954,
+      "precision": 0.6667,
+      "recall": 0.12,
+      "f1": 0.2034,
+      "roc_auc": 0.7874,
+      "average_precision": 0.2001
+     },
+     "confusion_matrix": [
+      [
+       969,
+       3
+      ],
+      [
+       44,
+       6
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.867,
+     "precision": 0.1426,
+     "recall": 0.342,
+     "f1": 0.2011,
+     "roc_auc": 0.7849,
+     "average_precision": 0.1322
+    },
+    "std": {
+     "accuracy": 0.0075,
+     "precision": 0.0099,
+     "recall": 0.0274,
+     "f1": 0.0129,
+     "roc_auc": 0.0117,
+     "average_precision": 0.0161
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.863,
+      "precision": 0.1538,
+      "recall": 0.4,
+      "f1": 0.2222,
+      "roc_auc": 0.782,
+      "average_precision": 0.1635
+     },
+     "confusion_matrix": [
+      [
+       862,
+       110
+      ],
+      [
+       30,
+       20
+      ]
+     ]
+    }
+   }
+  },
+  "decision_tree": {
+   "name": "Decision Tree",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.8538,
+     "precision": 0.8596,
+     "recall": 0.8496,
+     "f1": 0.8531,
+     "roc_auc": 0.9405,
+     "average_precision": 0.9295
+    },
+    "std": {
+     "accuracy": 0.0126,
+     "precision": 0.0362,
+     "recall": 0.0403,
+     "f1": 0.0114,
+     "roc_auc": 0.0088,
+     "average_precision": 0.014
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.8555,
+      "precision": 0.876,
+      "recall": 0.8282,
+      "f1": 0.8514,
+      "roc_auc": 0.9389,
+      "average_precision": 0.9291
+     },
+     "confusion_matrix": [
+      [
+       859,
+       114
+      ],
+      [
+       167,
+       805
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.8476,
+     "precision": 0.138,
+     "recall": 0.398,
+     "f1": 0.1965,
+     "roc_auc": 0.7714,
+     "average_precision": 0.129
+    },
+    "std": {
+     "accuracy": 0.049,
+     "precision": 0.0217,
+     "recall": 0.1839,
+     "f1": 0.0362,
+     "roc_auc": 0.0346,
+     "average_precision": 0.023
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.7828,
+      "precision": 0.1126,
+      "recall": 0.5,
+      "f1": 0.1838,
+      "roc_auc": 0.7563,
+      "average_precision": 0.1169
+     },
+     "confusion_matrix": [
+      [
+       775,
+       197
+      ],
+      [
+       25,
+       25
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.7416,
+     "precision": 0.1236,
+     "recall": 0.69,
+     "f1": 0.209,
+     "roc_auc": 0.7815,
+     "average_precision": 0.1407
+    },
+    "std": {
+     "accuracy": 0.0426,
+     "precision": 0.0157,
+     "recall": 0.0785,
+     "f1": 0.0233,
+     "roc_auc": 0.0209,
+     "average_precision": 0.018
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.728,
+      "precision": 0.125,
+      "recall": 0.76,
+      "f1": 0.2147,
+      "roc_auc": 0.8057,
+      "average_precision": 0.168
+     },
+     "confusion_matrix": [
+      [
+       706,
+       266
+      ],
+      [
+       12,
+       38
+      ]
+     ]
+    }
+   }
+  },
+  "knn": {
+   "name": "K-Nearest Neighbors",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.9194,
+     "precision": 0.8632,
+     "recall": 0.9969,
+     "f1": 0.9252,
+     "roc_auc": 0.9742,
+     "average_precision": 0.9521
+    },
+    "std": {
+     "accuracy": 0.0051,
+     "precision": 0.0084,
+     "recall": 0.0019,
+     "f1": 0.0043,
+     "roc_auc": 0.0028,
+     "average_precision": 0.0053
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9244,
+      "precision": 0.87,
+      "recall": 0.9979,
+      "f1": 0.9296,
+      "roc_auc": 0.9746,
+      "average_precision": 0.9524
+     },
+     "confusion_matrix": [
+      [
+       828,
+       145
+      ],
+      [
+       2,
+       970
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.8184,
+     "precision": 0.1143,
+     "recall": 0.402,
+     "f1": 0.1779,
+     "roc_auc": 0.6821,
+     "average_precision": 0.0896
+    },
+    "std": {
+     "accuracy": 0.0101,
+     "precision": 0.0176,
+     "recall": 0.0649,
+     "f1": 0.0274,
+     "roc_auc": 0.0316,
+     "average_precision": 0.014
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.8209,
+      "precision": 0.1111,
+      "recall": 0.38,
+      "f1": 0.1719,
+      "roc_auc": 0.6634,
+      "average_precision": 0.0833
+     },
+     "confusion_matrix": [
+      [
+       820,
+       152
+      ],
+      [
+       31,
+       19
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.8177,
+     "precision": 0.0973,
+     "recall": 0.33,
+     "f1": 0.1502,
+     "roc_auc": 0.6456,
+     "average_precision": 0.079
+    },
+    "std": {
+     "accuracy": 0.0091,
+     "precision": 0.0141,
+     "recall": 0.0544,
+     "f1": 0.0221,
+     "roc_auc": 0.0309,
+     "average_precision": 0.0118
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.82,
+      "precision": 0.0759,
+      "recall": 0.24,
+      "f1": 0.1154,
+      "roc_auc": 0.6258,
+      "average_precision": 0.0697
+     },
+     "confusion_matrix": [
+      [
+       826,
+       146
+      ],
+      [
+       38,
+       12
+      ]
+     ]
+    }
+   }
+  },
+  "svm": {
+   "name": "Support Vector Machine",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.9205,
+     "precision": 0.9189,
+     "recall": 0.9224,
+     "f1": 0.9206,
+     "roc_auc": 0.98,
+     "average_precision": 0.9811
+    },
+    "std": {
+     "accuracy": 0.0035,
+     "precision": 0.0057,
+     "recall": 0.0062,
+     "f1": 0.0035,
+     "roc_auc": 0.0015,
+     "average_precision": 0.001
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9229,
+      "precision": 0.9237,
+      "recall": 0.9218,
+      "f1": 0.9228,
+      "roc_auc": 0.9806,
+      "average_precision": 0.9807
+     },
+     "confusion_matrix": [
+      [
+       899,
+       74
+      ],
+      [
+       76,
+       896
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.8819,
+     "precision": 0.1377,
+     "recall": 0.268,
+     "f1": 0.1815,
+     "roc_auc": 0.7655,
+     "average_precision": 0.136
+    },
+    "std": {
+     "accuracy": 0.0104,
+     "precision": 0.0336,
+     "recall": 0.0661,
+     "f1": 0.0435,
+     "roc_auc": 0.0214,
+     "average_precision": 0.0232
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.8826,
+      "precision": 0.1429,
+      "recall": 0.28,
+      "f1": 0.1892,
+      "roc_auc": 0.7778,
+      "average_precision": 0.2148
+     },
+     "confusion_matrix": [
+      [
+       888,
+       84
+      ],
+      [
+       36,
+       14
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.8068,
+     "precision": 0.1119,
+     "recall": 0.424,
+     "f1": 0.1769,
+     "roc_auc": 0.755,
+     "average_precision": 0.1178
+    },
+    "std": {
+     "accuracy": 0.0149,
+     "precision": 0.0213,
+     "recall": 0.0826,
+     "f1": 0.0334,
+     "roc_auc": 0.0182,
+     "average_precision": 0.0193
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.8092,
+      "precision": 0.1164,
+      "recall": 0.44,
+      "f1": 0.1841,
+      "roc_auc": 0.7742,
+      "average_precision": 0.1873
+     },
+     "confusion_matrix": [
+      [
+       805,
+       167
+      ],
+      [
+       28,
+       22
+      ]
+     ]
+    }
+   }
+  },
+  "xgboost": {
+   "name": "XGBoost",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.97,
+     "precision": 0.9828,
+     "recall": 0.9567,
+     "f1": 0.9696,
+     "roc_auc": 0.9928,
+     "average_precision": 0.9943
+    },
+    "std": {
+     "accuracy": 0.0033,
+     "precision": 0.0058,
+     "recall": 0.0037,
+     "f1": 0.0032,
+     "roc_auc": 0.0013,
+     "average_precision": 0.0009
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9743,
+      "precision": 0.9832,
+      "recall": 0.965,
+      "f1": 0.974,
+      "roc_auc": 0.9941,
+      "average_precision": 0.9953
+     },
+     "confusion_matrix": [
+      [
+       957,
+       16
+      ],
+      [
+       34,
+       938
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.9384,
+     "precision": 0.1784,
+     "recall": 0.07,
+     "f1": 0.0994,
+     "roc_auc": 0.7886,
+     "average_precision": 0.1495
+    },
+    "std": {
+     "accuracy": 0.0045,
+     "precision": 0.0611,
+     "recall": 0.0287,
+     "f1": 0.0374,
+     "roc_auc": 0.0197,
+     "average_precision": 0.0188
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9452,
+      "precision": 0.3333,
+      "recall": 0.12,
+      "f1": 0.1765,
+      "roc_auc": 0.7991,
+      "average_precision": 0.2215
+     },
+     "confusion_matrix": [
+      [
+       960,
+       12
+      ],
+      [
+       44,
+       6
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.9243,
+     "precision": 0.1378,
+     "recall": 0.104,
+     "f1": 0.118,
+     "roc_auc": 0.7714,
+     "average_precision": 0.1183
+    },
+    "std": {
+     "accuracy": 0.0055,
+     "precision": 0.0469,
+     "recall": 0.0375,
+     "f1": 0.041,
+     "roc_auc": 0.0163,
+     "average_precision": 0.0118
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9256,
+      "precision": 0.175,
+      "recall": 0.14,
+      "f1": 0.1556,
+      "roc_auc": 0.7734,
+      "average_precision": 0.1508
+     },
+     "confusion_matrix": [
+      [
+       939,
+       33
+      ],
+      [
+       43,
+       7
+      ]
+     ]
+    }
+   }
+  },
+  "lightgbm": {
+   "name": "LightGBM",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.9721,
+     "precision": 0.9949,
+     "recall": 0.9491,
+     "f1": 0.9715,
+     "roc_auc": 0.9932,
+     "average_precision": 0.9945
+    },
+    "std": {
+     "accuracy": 0.0021,
+     "precision": 0.0021,
+     "recall": 0.0045,
+     "f1": 0.0023,
+     "roc_auc": 0.0012,
+     "average_precision": 0.0009
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9733,
+      "precision": 0.9915,
+      "recall": 0.9547,
+      "f1": 0.9727,
+      "roc_auc": 0.9943,
+      "average_precision": 0.9953
+     },
+     "confusion_matrix": [
+      [
+       965,
+       8
+      ],
+      [
+       44,
+       928
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.9473,
+     "precision": 0.2252,
+     "recall": 0.034,
+     "f1": 0.0586,
+     "roc_auc": 0.8064,
+     "average_precision": 0.1658
+    },
+    "std": {
+     "accuracy": 0.0025,
+     "precision": 0.172,
+     "recall": 0.0299,
+     "f1": 0.0503,
+     "roc_auc": 0.0162,
+     "average_precision": 0.0326
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9501,
+      "precision": 0.4444,
+      "recall": 0.08,
+      "f1": 0.1356,
+      "roc_auc": 0.7954,
+      "average_precision": 0.2123
+     },
+     "confusion_matrix": [
+      [
+       967,
+       5
+      ],
+      [
+       46,
+       4
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.8939,
+     "precision": 0.1584,
+     "recall": 0.27,
+     "f1": 0.199,
+     "roc_auc": 0.7921,
+     "average_precision": 0.1367
+    },
+    "std": {
+     "accuracy": 0.0086,
+     "precision": 0.0243,
+     "recall": 0.0492,
+     "f1": 0.0306,
+     "roc_auc": 0.0162,
+     "average_precision": 0.0137
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.9002,
+      "precision": 0.1829,
+      "recall": 0.3,
+      "f1": 0.2273,
+      "roc_auc": 0.8009,
+      "average_precision": 0.1942
+     },
+     "confusion_matrix": [
+      [
+       905,
+       67
+      ],
+      [
+       35,
+       15
+      ]
+     ]
+    }
+   }
+  },
+  "naive_bayes": {
+   "name": "Naive Bayes",
+   "contaminated": {
+    "mean": {
+     "accuracy": 0.629,
+     "precision": 0.5748,
+     "recall": 0.9936,
+     "f1": 0.7282,
+     "roc_auc": 0.823,
+     "average_precision": 0.7641
+    },
+    "std": {
+     "accuracy": 0.0135,
+     "precision": 0.0093,
+     "recall": 0.004,
+     "f1": 0.0069,
+     "roc_auc": 0.0069,
+     "average_precision": 0.0102
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.6483,
+      "precision": 0.5874,
+      "recall": 0.9959,
+      "f1": 0.7389,
+      "roc_auc": 0.8266,
+      "average_precision": 0.7716
+     },
+     "confusion_matrix": [
+      [
+       293,
+       680
+      ],
+      [
+       4,
+       968
+      ]
+     ]
+    }
+   },
+   "untouched": {
+    "mean": {
+     "accuracy": 0.2872,
+     "precision": 0.0631,
+     "recall": 0.972,
+     "f1": 0.1184,
+     "roc_auc": 0.7782,
+     "average_precision": 0.1591
+    },
+    "std": {
+     "accuracy": 0.0702,
+     "precision": 0.0057,
+     "recall": 0.0368,
+     "f1": 0.0101,
+     "roc_auc": 0.0283,
+     "average_precision": 0.0371
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.3307,
+      "precision": 0.0669,
+      "recall": 0.98,
+      "f1": 0.1253,
+      "roc_auc": 0.7828,
+      "average_precision": 0.1646
+     },
+     "confusion_matrix": [
+      [
+       289,
+       683
+      ],
+      [
+       1,
+       49
+      ]
+     ]
+    }
+   },
+   "corrected": {
+    "mean": {
+     "accuracy": 0.2938,
+     "precision": 0.0635,
+     "recall": 0.972,
+     "f1": 0.1192,
+     "roc_auc": 0.7791,
+     "average_precision": 0.159
+    },
+    "std": {
+     "accuracy": 0.0597,
+     "precision": 0.0048,
+     "recall": 0.0316,
+     "f1": 0.0085,
+     "roc_auc": 0.0284,
+     "average_precision": 0.0362
+    },
+    "reference": {
+     "metrics": {
+      "accuracy": 0.3288,
+      "precision": 0.0668,
+      "recall": 0.98,
+      "f1": 0.125,
+      "roc_auc": 0.788,
+      "average_precision": 0.171
+     },
+     "confusion_matrix": [
+      [
+       287,
+       685
+      ],
+      [
+       1,
+       49
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "notebook": {
+  "repository": "https://github.com/ro-rok/Brain-Stroke-Prediction",
+  "commit": "a3b9118",
+  "printed": {
+   "logistic": {
+    "accuracy": 0.8596,
+    "roc_auc": 0.93,
+    "precision": 0.85,
+    "recall": 0.87
+   },
+   "random_forest": {
+    "accuracy": 0.9542,
+    "roc_auc": 0.99,
+    "precision": 0.95,
+    "recall": 0.96
+   },
+   "decision_tree": {
+    "accuracy": 0.9306,
+    "roc_auc": 0.93,
+    "precision": 0.92,
+    "recall": 0.95
+   },
+   "knn": {
+    "accuracy": 0.9229,
+    "roc_auc": 0.94,
+    "precision": 0.9,
+    "recall": 0.95
+   },
+   "svm": {
+    "accuracy": 0.8792,
+    "roc_auc": 0.95,
+    "precision": 0.87,
+    "recall": 0.9
+   },
+   "xgboost": {
+    "accuracy": 0.9542,
+    "roc_auc": 0.99,
+    "precision": 0.95,
+    "recall": 0.96
+   },
+   "lightgbm": {
+    "accuracy": 0.9542,
+    "roc_auc": 0.99
+   },
+   "naive_bayes": {
+    "accuracy": 0.6632,
+    "roc_auc": 0.89,
+    "precision": 0.6,
+    "recall": 0.97
+   }
+  },
+  "rerun": {
+   "logistic": {
+    "metrics": {
+     "accuracy": 0.8596,
+     "precision": 0.8524,
+     "recall": 0.8691,
+     "f1": 0.8606,
+     "roc_auc": 0.9349,
+     "average_precision": 0.9349
+    },
+    "confusion_matrix": [
+     [
+      829,
+      146
+     ],
+     [
+      127,
+      843
+     ]
+    ]
+   },
+   "random_forest": {
+    "metrics": {
+     "accuracy": 0.9548,
+     "precision": 0.9473,
+     "recall": 0.9629,
+     "f1": 0.955,
+     "roc_auc": 0.9906,
+     "average_precision": 0.9916
+    },
+    "confusion_matrix": [
+     [
+      923,
+      52
+     ],
+     [
+      36,
+      934
+     ]
+    ]
+   },
+   "decision_tree": {
+    "metrics": {
+     "accuracy": 0.9306,
+     "precision": 0.9171,
+     "recall": 0.9464,
+     "f1": 0.9315,
+     "roc_auc": 0.9306,
+     "average_precision": 0.8947
+    },
+    "confusion_matrix": [
+     [
+      892,
+      83
+     ],
+     [
+      52,
+      918
+     ]
+    ]
+   },
+   "knn": {
+    "metrics": {
+     "accuracy": 0.9229,
+     "precision": 0.9028,
+     "recall": 0.9474,
+     "f1": 0.9245,
+     "roc_auc": 0.9376,
+     "average_precision": 0.8943
+    },
+    "confusion_matrix": [
+     [
+      876,
+      99
+     ],
+     [
+      51,
+      919
+     ]
+    ]
+   },
+   "svm": {
+    "metrics": {
+     "accuracy": 0.8792,
+     "precision": 0.8664,
+     "recall": 0.8959,
+     "f1": 0.8809,
+     "roc_auc": 0.9495,
+     "average_precision": 0.9517
+    },
+    "confusion_matrix": [
+     [
+      841,
+      134
+     ],
+     [
+      101,
+      869
+     ]
+    ]
+   },
+   "xgboost": {
+    "metrics": {
+     "accuracy": 0.9542,
+     "precision": 0.9509,
+     "recall": 0.9577,
+     "f1": 0.9543,
+     "roc_auc": 0.9916,
+     "average_precision": 0.9924
+    },
+    "confusion_matrix": [
+     [
+      927,
+      48
+     ],
+     [
+      41,
+      929
+     ]
+    ]
+   },
+   "lightgbm": {
+    "metrics": {
+     "accuracy": 0.9517,
+     "precision": 0.9469,
+     "recall": 0.9567,
+     "f1": 0.9518,
+     "roc_auc": 0.9903,
+     "average_precision": 0.9913
+    },
+    "confusion_matrix": [
+     [
+      923,
+      52
+     ],
+     [
+      42,
+      928
+     ]
+    ]
+   },
+   "naive_bayes": {
+    "metrics": {
+     "accuracy": 0.6632,
+     "precision": 0.6004,
+     "recall": 0.9711,
+     "f1": 0.742,
+     "roc_auc": 0.8859,
+     "average_precision": 0.8662
+    },
+    "confusion_matrix": [
+     [
+      348,
+      627
+     ],
+     [
+      28,
+      942
+     ]
+    ]
+   }
+  }
+ },
+ "runtime_seconds": 137
+}

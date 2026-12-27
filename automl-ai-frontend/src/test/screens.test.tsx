@@ -176,7 +176,7 @@ describe('navigation', () => {
     at('/dataset');
     const route = within(screen.getByRole('navigation', { name: 'Workbench' }));
     expect(route.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
-      ['/dataset', '/pipeline', '/training', '/evaluation', '/predict', '/workspace', '/recipes', '/assistant']);
+      ['/dataset', '/pipeline', '/training', '/evaluation', '/predict', '/workspace', '/recipes', '/assistant', '/case-studies']);
     expect(route.getByRole('link', { name: /^Dataset/ })).toHaveAttribute('aria-current', 'page');
   });
 });

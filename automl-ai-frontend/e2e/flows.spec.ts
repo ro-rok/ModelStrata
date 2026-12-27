@@ -19,7 +19,8 @@ const nav = (page: Page, name: string) =>
 async function openHeart(page: Page) {
   await page.goto('/workspace');
   await page.getByRole('button', { name: 'Open the Heart disease sample' }).click();
-  await expect(page.getByRole('heading', { name: 'Dataset', level: 1 })).toBeVisible();
+  // The first upload after a server start also imports the training libraries, which takes a while.
+  await expect(page.getByRole('heading', { name: 'Dataset', level: 1 })).toBeVisible({ timeout: 30_000 });
 }
 
 async function addStep(page: Page, op: string, method: string | null, columns: string[] | 'all') {

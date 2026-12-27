@@ -23,6 +23,8 @@ flowchart LR
 | `ml/pipeline.py` | `FittedPipeline`: fitted steps, column list and estimator. `score` never fits |
 | `ml/inference.py` | Reads a new CSV, checks and types columns, scores, writes safe CSV |
 | `ml/inspect.py` | Before/after description of one step |
+| `ml/audit.py` | Finds preparation that sees test rows, from step order alone |
+| `case_studies/`, `routes/case_studies.py` | Recorded benchmarks, their recipes, the bounded live run |
 | `sessions.py` | Upload, restore from storage, access check, recipe saving, compute slots |
 | `store.py` | Bounded caches of sessions and fitted models |
 
@@ -49,6 +51,7 @@ both directions. The web app for it is in [its own repository](https://github.co
 | `src/site/` | homepage |
 | `src/workbench/` | the workbench screens, layout and motion |
 | `src/app/` | logic and parts the screens share: upload, step editor, assistant chat |
+| `src/cases/` | case study pages and the bundled copy of the recorded benchmark |
 | `src/api/`, `src/state/`, `src/data/`, `src/ui/` | server contract and client, stores, formatting, small components |
 
 ## Names kept from before the rename
@@ -69,6 +72,18 @@ A **recipe** is intent: target, positive class, split, ordered steps. It is smal
 session. A **fitted pipeline** is what a training run learned from that recipe: fill values, categories, scaler
 parameters and the model. It exists only in memory and belongs to one session. Saving a different recipe or target
 removes the session's models.
+
+A step may carry `before_split: true`, meaning it runs on the whole table, test rows included. It exists to describe
+a mistake: the engine refuses to train or save such a recipe (`LEAKAGE_*`), the screen draws it ahead of the split,
+and **Apply the correction** removes the mark and moves balancing last. The field is left out of the JSON when false,
+so earlier recipes and their hashes are unchanged.
+
+## Case studies
+
+`experiments/stroke_case_study.py` writes one versioned benchmark file; the backend serves it and the frontend bundles
+an identical copy, so the page needs no server to show recorded figures. A test keeps the two the same. The faulty
+order is implemented in `case_studies/stroke/experiment.py`, outside the engine, and keeps no model. To add a case
+study: a folder with data, recipes and a benchmark, an entry in `case_studies.CATALOG`, and a page under `src/cases/`.
 
 ## A training run
 

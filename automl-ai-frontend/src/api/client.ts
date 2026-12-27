@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig } from 'axios';
 import type {
   AssistantContext,
+  Audit,
   Catalog,
   FittedModels,
   Inspection,
@@ -15,6 +16,7 @@ import type {
   Summary,
   UploadResponse,
 } from './types';
+import type { LiveRun } from '../cases/types';
 
 export const BASE_URL: string =
   import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -118,6 +120,9 @@ function fileBody(file: Blob, name?: string) {
 export const api = {
   ping: (signal?: AbortSignal) => data(http.get('/ping', { timeout: 20_000, signal })),
   catalog: () => data<Catalog>(http.get('/train/models')),
+  auditRecipe: (recipe: Recipe) => data<Audit>(http.post('/case-studies/audit', { recipe })),
+  liveCase: (slug: string, seed: number) =>
+    data<LiveRun>(http.post(`/case-studies/${slug}/live`, { seed }, { timeout: 90_000 })),
   upload: (file: File, onProgress: (percent: number) => void, signal?: AbortSignal) =>
     data<UploadResponse>(
       http.post('/upload/file', fileBody(file), {

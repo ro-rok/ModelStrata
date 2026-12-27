@@ -68,6 +68,9 @@ function Top() {
             <a href="#know">Good to know</a>
           </li>
           <li>
+            <Link to="/case-studies">Case studies</Link>
+          </li>
+          <li>
             <a href={REPO}>GitHub</a>
           </li>
         </ul>

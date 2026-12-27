@@ -101,6 +101,22 @@ export function newStepId(steps: Step[]) {
   return `s${n}`;
 }
 
+/** How many steps run before the split. Zero in every pipeline that can be trained. */
+export const early = (steps: Step[]) => steps.filter((s) => s.before_split).length;
+
+/** Where the balancing step that must stay last sits, or -1. A leaking one before the split does not count. */
+export const balanceAt = (steps: Step[]) => steps.findIndex((s) => s.op === 'resample' && !s.before_split);
+
+/** The split moved ahead of every step, and balancing moved to the end. Nothing else changes. */
+export function correctOrder(steps: Step[]): Step[] {
+  const after = steps.map((s) => {
+    const step = { ...s };
+    delete step.before_split;
+    return step;
+  });
+  return [...after.filter((s) => s.op !== 'resample'), ...after.filter((s) => s.op === 'resample')];
+}
+
 export function move(steps: Step[], index: number, by: -1 | 1): Step[] {
   const to = index + by;
   if (to < 0 || to >= steps.length) return steps;
@@ -112,9 +128,9 @@ export function move(steps: Step[], index: number, by: -1 | 1): Step[] {
 /** A new step goes where asked, or last, but always before the balancing step, which has to stay last. */
 export function insert(steps: Step[], step: Step, wanted?: number): Step[] {
   if (step.op === 'resample') return [...steps.filter((s) => s.op !== 'resample'), step];
-  const balance = steps.findIndex((s) => s.op === 'resample');
+  const balance = balanceAt(steps);
   const last = balance < 0 ? steps.length : balance;
-  const at = Math.min(wanted ?? last, last);
+  const at = Math.max(early(steps), Math.min(wanted ?? last, last));
   return [...steps.slice(0, at), step, ...steps.slice(at)];
 }
 
