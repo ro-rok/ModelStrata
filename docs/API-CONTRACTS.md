@@ -37,6 +37,11 @@ JSON over HTTPS. TypeScript shapes: `automl-ai-frontend/src/api/types.ts`; keep 
 | `POST /export/pdf` | `{include_sections}` | PDF |
 | `GET /groq/context?page&column` | | what would be sent, `configured` |
 | `POST /groq/suggest` | `{prompt, context: {currentStep, column?}}` | server-sent text; `503` if not configured |
+| `GET /case-studies` | | list (no session) |
+| `GET /case-studies/{slug}` | | recorded benchmark; nothing is trained |
+| `GET /case-studies/{slug}/recipes/{incorrect or corrected}` | | recipe file |
+| `POST /case-studies/audit` | `{recipe}` | `{passed, findings, checks, scope, has_balancing}` |
+| `POST /case-studies/{slug}/live` | `{seed?: 0..9999}` | one model trained both ways; nothing stored; `429` when busy |
 | `/aniexplorer/*` | | the AniExplorer project's routes; `503` without `MAL_CLIENT_ID` |
 
 ## Recipe file, version 1
@@ -62,6 +67,10 @@ Unknown fields, operations and versions are refused, as is a file over 64 KB or 
 (`INCOMPATIBLE_DATASET`). It holds no rows, learned values, ids or credentials. It does hold column names, the class
 label and any fixed fill value you typed; check those before sharing it.
 
+A step may also have `"before_split": true`. It marks preparation run on the whole table. `validate` reports it under
+`leakage`; saving, importing and training it are refused with `LEAKAGE_BALANCE_BEFORE_SPLIT` or
+`LEAKAGE_FIT_BEFORE_SPLIT`. Versions of the server from before this field refuse a file that has it.
+
 ## Main error codes
 
 | Code | Meaning |
@@ -69,6 +78,8 @@ label and any fixed fill value you typed; check those before sharing it.
 | `SESSION_NOT_FOUND`, `RAW_DATA_UNAVAILABLE` | upload again |
 | `INVALID_FILE_FORMAT`, `EMPTY_FILE`, `UNREADABLE_FILE`, `INVALID_CSV`, `DUPLICATE_COLUMNS`, `FILE_TOO_LARGE`, `TOO_MANY_ROWS`, `TOO_MANY_COLUMNS` | the file |
 | `INVALID_RECIPE`, `UNSUPPORTED_RECIPE_VERSION`, `INCOMPATIBLE_DATASET`, `STEP_ORDER`, `STEP_TARGET`, `UNKNOWN_COLUMN`, `NOT_NUMERIC`, `MISSING_VALUES`, `TARGET_NOT_BINARY`, `TOO_FEW_ROWS`, `TOO_LARGE`, `TOO_MANY_CATEGORIES` | the recipe or target |
+| `LEAKAGE_BALANCE_BEFORE_SPLIT`, `LEAKAGE_FIT_BEFORE_SPLIT` | preparation before the split |
+| `CASE_STUDY_NOT_FOUND` | no such case study or pipeline |
 | `MISSING_COLUMNS`, `WRONG_TYPE` | the file to score |
 | `MODEL_EXPIRED`, `MODEL_INVALIDATED`, `MODEL_REPLACED`, `MODEL_EVICTED`, `MODEL_DELETED` (410), `MODEL_NOT_FOUND` (404) | train again |
 | `ALREADY_TRAINING`, `BUSY`, `RATE_LIMIT_EXCEEDED`, `REQUEST_TIMEOUT` | wait, then retry |

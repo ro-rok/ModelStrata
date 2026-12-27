@@ -50,6 +50,7 @@ export function Route({ path }: { path: string }) {
         <li><NavLink to="/workspace">Workspace</NavLink></li>
         <li><NavLink to="/recipes">Recipes</NavLink></li>
         <li><NavLink to="/assistant">Assistant</NavLink></li>
+        <li><NavLink to="/case-studies">Case Studies</NavLink></li>
       </ul>
     </nav>
   );

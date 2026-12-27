@@ -41,6 +41,27 @@ export interface Step {
   method?: string;
   value?: string | number | boolean | null;
   drop_first?: boolean;
+  /** Runs on the whole table, test rows included. Only a leaking pipeline has it; it can be drawn but never saved. */
+  before_split?: boolean;
+}
+
+export interface Finding {
+  step_id: string;
+  step: number;
+  op: Op;
+  code: string;
+  severity: 'critical' | 'moderate';
+  title: string;
+  detail: string;
+  fix: string;
+}
+
+export interface Audit {
+  passed: boolean;
+  findings: Finding[];
+  checks: { label: string; passed: boolean }[];
+  scope: string;
+  has_balancing: boolean;
 }
 
 export interface Recipe {
@@ -60,6 +81,8 @@ export interface Problem {
 export interface Report {
   ok: boolean;
   errors: Problem[];
+  /** Steps that run before the split, from the server's leakage audit. */
+  leakage?: Finding[];
   warnings: Problem[];
   trainable: boolean;
   blockers: Problem[];

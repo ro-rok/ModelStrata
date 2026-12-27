@@ -19,8 +19,10 @@ export function learns(step: Pick<Step, 'op' | 'method'>): string | null {
 export const inputs = (report: Report | null | undefined) =>
   report?.output ? report.output.columns.filter((c) => c.name !== report.target?.name).length : null;
 
-export type Reach = 'train-fit' | 'both' | 'train-only' | 'download-only';
+export type Reach = 'train-fit' | 'both' | 'train-only' | 'download-only' | 'leak' | 'early';
 export function reachOf(step: Step): Reach {
+  // Before the split, only a step that takes something from the rows lets test rows in.
+  if (step.before_split) return step.op === 'resample' || step.op === 'fill_direction' || learns(step) ? 'leak' : 'early';
   if (step.op === 'resample') return 'train-only';
   if (step.op === 'fill_direction') return 'download-only';
   return learns(step) ? 'train-fit' : 'both';

@@ -1,19 +1,21 @@
 # Test report
 
-Run on 27 December 2026, macOS arm64, Python 3.11.18, Node 22.23.5, on the code of this release.
+Run on 27 December 2026, macOS arm64, Python 3.11.18, Node 22.23.5, on the code with the case study.
+Before it was added the same machine gave 308 backend, 53 frontend and 3 browser tests.
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Backend | `python -m pytest` | 308 passed |
-| Backend with the add-on off | `ANIEXPLORER_ENABLED=0 python -m pytest --ignore=tests/aniexplorer` | 191 passed, 4 skipped (they call AniExplorer routes) |
+| Backend | `python -m pytest` | 333 passed |
+| Backend with the add-on off | `ANIEXPLORER_ENABLED=0 python -m pytest --ignore=tests/aniexplorer` | 216 passed, 4 skipped (they call AniExplorer routes) |
 | Python lint | `ruff check --select F,E9 app tests scripts` | no problems |
-| Frontend units | `npm test` | 53 passed |
+| Frontend units | `npm test` | 63 passed |
 | Type check | `npx tsc -b` | no errors |
 | Lint | `npm run lint` | no problems |
 | Production build | `npm run build` | built; Vite warns that the three.js chunk is over 500 kB |
-| Browser flows | `npm run e2e` | 3 passed (Chromium) |
+| Browser flows | `npm run e2e` | 4 passed (Chromium) |
+| Recorded benchmark | `python -m experiments.stroke_case_study --check` | the reference run matches |
 
-Extra browser checks of this design, at desktop and phone sizes, passed 21 of 21 screen checks at each size and 22
+Before the case study, extra browser checks of this design, at desktop and phone sizes, passed 21 of 21 screen checks at each size and 22
 motion checks. Their scripts are in the release archive, not in this repository.
 
 ## What is mocked and what is real
@@ -40,8 +42,10 @@ motion checks. Their scripts are in the release archive, not in this repository.
 | AniExplorer and the workbench load without each other | `test_isolation.py` |
 | Homepage engine against server preparation | `parity/` |
 | Homepage figures match a real run | `test_homepage_figures.py` |
+| Pipeline order, leakage audit, training-only fitting, untouched holdout, recipe round trip, case study API, no training on reading | `test_case_study.py` |
 | AniExplorer API and ranking | `aniexplorer/` |
 | API client, store, screens | `automl-ai-frontend/src/test/` |
+| Case study page, audit, correction and figures | `src/test/cases.test.tsx`, `e2e/case-study.spec.ts` |
 | Upload to prediction, export, delete; invalid pipelines and files; narrow screens and both themes | `automl-ai-frontend/e2e/flows.spec.ts` |
 
 ## Not verified
@@ -49,4 +53,5 @@ motion checks. Their scripts are in the release archive, not in this repository.
 - Behaviour on Render or Vercel, including memory and speed on their hardware.
 - Safari, Firefox and real phones. Screen readers. No full accessibility audit was run.
 - A real assistant answer.
+- The case study's live run on Render.
 - A real MongoDB since the latest backend changes.

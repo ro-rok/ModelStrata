@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from app.config import MAX_FEATURES, MAX_ONEHOT_CATEGORIES
+from app.ml import audit
 from app.ml.errors import PipelineError
 from app.ml.libraries import load
 from app.ml.recipe import Recipe
@@ -37,7 +38,12 @@ def _names(columns: list[str]) -> str:
 
 
 def check_order(recipe: Recipe) -> None:
-    """Rules about where steps may sit, independent of the data."""
+    """Rules about where steps may sit, independent of the data. A leaking order is never run."""
+    leaks = audit.findings(recipe)
+    if leaks:
+        worst = next((f for f in leaks if f["severity"] == audit.CRITICAL), leaks[0])
+        raise PipelineError(f"Data leakage: {worst['title'].lower()}. {worst['fix']}", worst["code"],
+                            worst["step_id"])
     for position, step in enumerate(recipe.steps):
         if step.op == "resample" and position != len(recipe.steps) - 1:
             raise PipelineError(

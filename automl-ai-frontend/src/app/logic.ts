@@ -6,7 +6,7 @@ import { api, saveBlob, toApiError } from '../api/client';
 import type { FittedModel, MetricName, Op, Prediction, Recipe, Result, Step } from '../api/types';
 import { bytes, plural } from '../data/format';
 import { METRICS } from '../data/metrics';
-import { candidates, columnsFromSchema, insert, move, newStepId, opInfo, sameRecipe } from '../data/recipe';
+import { balanceAt, candidates, columnsFromSchema, insert, move, newStepId, opInfo, sameRecipe } from '../data/recipe';
 import { problemWith } from '../data/upload';
 import { useAssistant } from '../state/assistant';
 import { useKeepAwake } from '../state/server';
@@ -20,7 +20,7 @@ const POLL_EVERY = 1200;
 /** Keeps the session open and the training progress current, whatever screen is showing. */
 export function useShell() {
   const path = useLocation().pathname.replace(/^\/|\/$/g, '');
-  const page = PAGES.find((p) => p.path === path);
+  const page = PAGES.find((p) => p.path === path || (p.path === 'case-studies' && path.startsWith(`${p.path}/`)));
   const ready = useSession((s) => s.status === 'ready');
   const creds = useSession((s) => s.creds);
   const jobId = useSession((s) => s.jobId);
@@ -224,10 +224,13 @@ export function usePipeline() {
       if (editing !== 'new' && editing?.id === step.id) setEditing(null);
     },
     shift: (i: number, by: -1 | 1) => withSteps(move(draft.steps, i, by)),
-    canShift: (i: number, by: -1 | 1) =>
-      by < 0
-        ? i > 0 && draft.steps[i].op !== 'resample'
-        : i < draft.steps.length - 1 && draft.steps[i + 1].op !== 'resample',
+    canShift: (i: number, by: -1 | 1) => {
+      const [step, other] = [draft.steps[i], draft.steps[i + by]];
+      // Moving past the split is a different act from reordering: it is what the correction does.
+      if (!other || !step.before_split !== !other.before_split) return false;
+      if (step.before_split) return true;
+      return (by < 0 ? step : other).op !== 'resample';
+    },
     save: () => save(draft),
     discard: () => change(saved),
     undo: () => save(history[history.length - 1], true),
@@ -244,7 +247,7 @@ export type Pipeline = ReturnType<typeof usePipeline>;
 /** Where a step of this kind would sit, so the columns offered are the ones that exist at that point. */
 function positionFor(steps: Step[], op: Op, editing: Step | null, at?: number) {
   if (editing) return steps.findIndex((s) => s.id === editing.id);
-  const balance = steps.findIndex((s) => s.op === 'resample');
+  const balance = balanceAt(steps);
   const last = op === 'resample' || balance < 0 ? steps.length : balance;
   return op === 'resample' ? last : Math.min(at ?? last, last);
 }
@@ -293,6 +296,8 @@ export function useStepForm(p: { draft: Recipe; editing: Step | null; at?: numbe
     },
     apply: () => {
       const step: Step = { id: editing?.id ?? newStepId(draft.steps), op };
+      // Editing a step does not move it across the split.
+      if (editing?.before_split) step.before_split = true;
       if (needsColumns) step.columns = chosen;
       if (info.methods.length) step.method = method;
       if (method === 'constant') {

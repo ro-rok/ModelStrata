@@ -9,7 +9,9 @@ The web app is on Vercel (<https://modelstrata.vercel.app/>) and the API on Rend
 2. Release the frontend and backend together: the new API does not work with the old frontend, or the reverse.
 3. Read [known limitations](KNOWN-LIMITATIONS.md) on memory: a 512 MB instance is not shown to be safe.
 4. Open sessions stop working; users upload again.
-5. `.github/workflows/deploy-backend.yml` reads two repository secrets, `RENDER_SERVICE_ID_BACKEND` and
+5. The case study page shows its recorded figures without the API. Opening its pipelines, running the audit and the
+   live run need the new API.
+6. `.github/workflows/deploy-backend.yml` reads two repository secrets, `RENDER_SERVICE_ID_BACKEND` and
    `RENDER_API_KEY`, that do not exist. Its last run sent empty values and still reported success, so it deploys nothing.
    Check in Render that automatic deploys are on, then either add the secrets or delete the workflow.
 

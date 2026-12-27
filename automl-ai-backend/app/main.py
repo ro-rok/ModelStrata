@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app import config, store
 from app.ml.errors import PipelineError
-from app.routes import data, eda, export, groq, predict, recipe, session, train, upload
+from app.routes import case_studies, data, eda, export, groq, predict, recipe, session, train, upload
 from app.utils.logger import log, request_id_var, session_id_var
 from app.utils.rate_limiter import rate_limiter
 
@@ -161,6 +161,7 @@ app.include_router(train.router, prefix="/train")
 app.include_router(predict.router, prefix="/predict")
 app.include_router(export.router, prefix="/export")
 app.include_router(groq.router, prefix="/groq")
+app.include_router(case_studies.router, prefix="/case-studies")
 if config.ANIEXPLORER_ENABLED:
     from app.addons.aniexplorer import routes as aniexplorer
 

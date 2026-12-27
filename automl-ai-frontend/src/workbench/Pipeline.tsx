@@ -8,7 +8,7 @@ import { Split } from '../app/Split';
 import { StepEditor } from '../app/StepEditor';
 import { Profiles } from '../app/StepInspector';
 import { cell, int, plural } from '../data/format';
-import { methodLabel, opInfo } from '../data/recipe';
+import { correctOrder, methodLabel, opInfo } from '../data/recipe';
 import { useSession } from '../state/session';
 import { learns, partition, reachOf, useStepEffects } from './facts';
 
@@ -30,18 +30,22 @@ function Node({ p, s, i, on, onPick }: { p: Pipeline; s: Step; i: number; on: bo
   const reach = reachOf(s);
   const bad = p.errorsOf(s).length > 0;
   const what = learns(s);
+  const leak = reach === 'leak';
+  const whole = leak || reach === 'early';
+  const trains = whole ? 'Runs on every row' : reach === 'train-only' ? 'Changes training rows' : what ? 'Learns, then applies' : 'Applies';
+  const tests = leak ? 'Test rows included' : whole ? 'Learns nothing' : reach === 'train-only' ? 'Passes by untouched' : 'Applies only';
   return (
-    <li className={`ps-node is-${reach} ${on ? 'is-on' : ''} ${bad ? 'is-bad' : ''}`}>
+    <li className={`ps-node is-${reach} ${on ? 'is-on' : ''} ${bad && !leak ? 'is-bad' : ''}`}>
       <button type="button" aria-pressed={on} onClick={onPick}>
         <span className="ps-name">
           <b>{opInfo(s.op).label}</b>
           <small>Step {i + 1}</small>
           <em>{[s.method && methodLabel(s.op, s.method), s.columns && plural(s.columns.length, 'column')].filter(Boolean).join(', ') || 'whole training set'}</em>
         </span>
-        <span className="ps-port is-train">{reach === 'train-only' ? 'Changes training rows' : what ? 'Learns, then applies' : 'Applies'}</span>
-        <span className="ps-port is-test">{reach === 'train-only' ? 'Passes by untouched' : 'Applies only'}</span>
+        <span className="ps-port is-train">{trains}</span>
+        <span className="ps-port is-test">{tests}</span>
       </button>
-      {bad && <p className="err">{p.errorsOf(s)[0].message}</p>}
+      {bad && !leak && <p className="err">{p.errorsOf(s)[0].message}</p>}
     </li>
   );
 }
@@ -61,14 +65,17 @@ function Diagram({ p, pick, onPick, effects }: { p: Pipeline; pick: Pick; onPick
   const out = report?.output;
   const first = partition(effects[0], 'train');
   const firstTest = partition(effects[0], 'test');
-  const balance = draft.steps.findIndex((s) => s.op === 'resample');
+  const balance = draft.steps.findIndex((s) => s.op === 'resample' && !s.before_split);
+  const steps = draft.steps.map((s, i) => ({ s, i }));
+  const whole = steps.filter((x) => x.s.before_split);
+  const parted = steps.filter((x) => !x.s.before_split);
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('.ps-node.is-on');
     const area = box.current;
     if (el && area) area.scrollTo({ left: el.offsetLeft + el.offsetWidth <= area.clientWidth ? 0 : el.offsetLeft - area.clientWidth / 2 + 100, behavior: 'smooth' });
   }, [p.index, pick.kind, draft.steps.length]);
   // Between the split and the first step the table still has every uploaded column.
-  const start = out && !draft.steps.length
+  const start = out && !parted.length
     ? { train: size(out.train_rows, out.columns.length), test: size(out.test_rows, out.columns.length) }
     : { train: first ? size(first.rows_before, first.columns_before) : 'training rows', test: firstTest ? size(firstTest.rows_before, firstTest.columns_before) : 'test rows' };
   return (
@@ -76,18 +83,22 @@ function Diagram({ p, pick, onPick, effects }: { p: Pipeline; pick: Pick; onPick
       <ol style={{ '--n': draft.steps.length } as CSSProperties}>
         <li className="ps-end"><b>{data.fileName}</b><span>{size(data.rows, data.schema.length)}</span></li>
         <li className="ps-link is-one"><i /></li>
-        <li className={`ps-node is-split ${pick.kind === 'split' ? 'is-on' : ''}`}>
+        {whole.map(({ s, i }) => [
+          <Node key={s.id} p={p} s={s} i={i} on={pick.kind === 'step' && i === p.index} onPick={() => onPick({ kind: 'step' }, s)} />,
+          <li key={`w${s.id}`} className="ps-link is-one"><i /></li>,
+        ])}
+        <li className={`ps-node is-split ${pick.kind === 'split' ? 'is-on' : ''} ${whole.length ? 'is-late' : ''}`}>
           <button type="button" aria-pressed={pick.kind === 'split'} onClick={() => onPick({ kind: 'split' })}>
-            <span className="ps-name"><b>Split</b><em>stratified, seed {draft.split.seed}</em></span>
+            <span className="ps-name"><b>Split</b><em>{whole.length ? 'too late: rows already prepared' : `stratified, seed ${draft.split.seed}`}</em></span>
             <span className="ps-port is-train">{100 - Math.round(draft.split.test_size * 100)}% training</span>
             <span className="ps-port is-test">{Math.round(draft.split.test_size * 100)}% test</span>
           </button>
         </li>
-        {draft.steps.map((s, i) => {
+        {parted.map(({ s, i }, n) => {
           const before = effects[i - 1];
           const [tr, te] = [partition(before, 'train'), partition(before, 'test')];
           return [
-            <Lanes key={`w${s.id}`} train={i === 0 ? start.train : tr ? size(tr.rows_after, tr.columns_after) : ' '} test={i === 0 ? start.test : te ? size(te.rows_after, te.columns_after) : ' '}>
+            <Lanes key={`w${s.id}`} train={n === 0 ? start.train : tr ? size(tr.rows_after, tr.columns_after) : ' '} test={n === 0 ? start.test : te ? size(te.rows_after, te.columns_after) : ' '}>
               <Plus at={i} on={pick.kind === 'add' && pick.at === i} onPick={() => onPick({ kind: 'add', at: i })} />
             </Lanes>,
             <Node key={s.id} p={p} s={s} i={i} on={pick.kind === 'step' && i === p.index} onPick={() => onPick({ kind: 'step' }, s)} />,
@@ -187,6 +198,8 @@ const SCOPE = {
   both: () => 'Learns nothing from the data. The same rule runs on training rows, test rows and new files.',
   'train-only': () => 'Touches training rows only. Test rows go past it unchanged, and it does not run on new files.',
   'download-only': () => 'For preparing a download only. It depends on row order, so models cannot be trained after it.',
+  leak: () => 'Runs before the split, on every row, so the test rows take part. Such a pipeline cannot be saved or trained.',
+  early: () => 'Runs before the split. It learns nothing from the rows, so it lets nothing through from the test rows.',
 };
 
 function StepPanel({ p, step, i }: { p: Pipeline; step: Step; i: number }) {
@@ -217,11 +230,37 @@ function State({ report, p }: { report: Report | null; p: Pipeline }) {
   return <p className="ps-state is-wait">{report?.blockers[0]?.message ?? report?.errors[0]?.message ?? 'Not trainable yet.'}</p>;
 }
 
+function LeakageAudit({ p }: { p: Pipeline }) {
+  const found = p.report?.leakage ?? [];
+  if (!found.length) return null;
+  return (
+    <section className="ps-leak" aria-label="Leakage audit">
+      <div>
+        <h2>Leakage audit: {plural(found.length, 'step')} {found.length === 1 ? 'uses' : 'use'} test rows</h2>
+        <ol>
+          {found.map((f) => (
+            <li key={f.step_id} className={`is-${f.severity}`}>
+              <button type="button" onClick={() => p.pick(f.step_id)}>Step {f.step}</button>
+              <b>{f.title}</b> <em>{f.severity}</em>
+              <p>{f.detail}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="ps-fix">
+        <Button primary onClick={() => p.change({ ...p.draft, steps: correctOrder(p.draft.steps) })}>Apply the correction</Button>
+        <p className="small">Moves the split ahead of every step and balancing to the end. Then save and train.</p>
+      </div>
+    </section>
+  );
+}
+
 export function PipelinePage() {
   const p = usePipeline();
   const { draft, report } = p;
   const [picked, setPicked] = useState<Pick>({ kind: 'step' });
-  const effects = useStepEffects(draft, p.revision, !!report?.ok && !p.checking);
+  const leaking = draft.steps.some((s) => s.before_split);
+  const effects = useStepEffects(draft, p.revision, !!report?.ok && !p.checking && !leaking);
   // The canvas opens at its beginning, so the first step is the one described.
   const { pick } = p;
   const opening = useRef(draft.steps[0]?.id);
@@ -251,6 +290,7 @@ export function PipelinePage() {
       </Head>
       {p.error && <Notice tone="error">{p.error}</Notice>}
       {p.general.map((e) => <Notice tone="error" key={e.message}>{e.message}</Notice>)}
+      <LeakageAudit p={p} />
       <div className="ps-bench">
         <Diagram p={p} pick={picked} onPick={choose} effects={effects} />
         <div className="ps-legend">
@@ -291,7 +331,13 @@ export function PipelinePage() {
         </section>
         <section className="ps-inspect" aria-label="Before and after">
           <h2>{step ? `What step ${p.index + 1} does to the rows` : 'Before and after'}</h2>
-          {step ? <BeforeAfter key={step.id} draft={draft} index={p.index} revision={p.revision} /> : <p className="small">Add a step to see exactly which rows, columns and values it changes.</p>}
+          {leaking ? (
+            <p className="small">Row by row changes are shown once every step runs after the split. Apply the correction to see them.</p>
+          ) : step ? (
+            <BeforeAfter key={step.id} draft={draft} index={p.index} revision={p.revision} />
+          ) : (
+            <p className="small">Add a step to see exactly which rows, columns and values it changes.</p>
+          )}
         </section>
       </div>
     </>

@@ -7,6 +7,7 @@ export const PAGES = [
   { path: 'predict', label: 'Prediction Studio', needsData: true },
   { path: 'recipes', label: 'Recipes', needsData: true },
   { path: 'assistant', label: 'Assistant', needsData: true },
+  { path: 'case-studies', label: 'Case Studies', needsData: false },
 ] as const;
 export type PagePath = (typeof PAGES)[number]['path'];
 

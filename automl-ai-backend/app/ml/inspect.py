@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 
+from app.ml import audit
 from app.ml.engine import training_blockers
 from app.ml.errors import PipelineError
 from app.ml.recipe import Recipe
@@ -19,7 +20,7 @@ def report(df: pd.DataFrame, recipe: Recipe) -> dict:
     except PipelineError as exc:
         return {"ok": False, "errors": [{"step_id": exc.step_id, "message": exc.message, "code": exc.code}],
                 "warnings": [], "trainable": False, "blockers": training_blockers(recipe), "output": None,
-                "mode": None, "target": None}
+                "mode": None, "target": None, "leakage": audit.findings(recipe)}
 
     problems = feature_problems(done)
     blockers = list(done.blockers)
@@ -34,6 +35,7 @@ def report(df: pd.DataFrame, recipe: Recipe) -> dict:
     return {
         "ok": True,
         "errors": [],
+        "leakage": [],  # a leaking recipe cannot get this far
         "warnings": done.warnings,
         "trainable": not blockers,
         "blockers": blockers,

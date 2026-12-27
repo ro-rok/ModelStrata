@@ -1,0 +1,112 @@
+{
+  "format": "automatedml-recipe",
+  "recipe_version": 1,
+  "target": "stroke",
+  "positive_class": "1",
+  "split": {
+    "test_size": 0.2,
+    "seed": 42
+  },
+  "steps": [
+    {
+      "id": "drop-id",
+      "before_split": true,
+      "columns": [
+        "id"
+      ],
+      "op": "drop_columns"
+    },
+    {
+      "id": "fill-bmi",
+      "before_split": true,
+      "columns": [
+        "bmi"
+      ],
+      "op": "impute",
+      "method": "median",
+      "value": null
+    },
+    {
+      "id": "encode",
+      "before_split": true,
+      "columns": [
+        "gender",
+        "ever_married",
+        "work_type",
+        "Residence_type",
+        "smoking_status"
+      ],
+      "op": "encode",
+      "method": "onehot",
+      "drop_first": false
+    },
+    {
+      "id": "balance",
+      "before_split": true,
+      "op": "resample",
+      "method": "smote"
+    },
+    {
+      "id": "scale",
+      "columns": [
+        "age",
+        "avg_glucose_level",
+        "bmi"
+      ],
+      "op": "scale",
+      "method": "standard"
+    }
+  ],
+  "required_columns": [
+    {
+      "name": "gender",
+      "kind": "text"
+    },
+    {
+      "name": "age",
+      "kind": "numeric"
+    },
+    {
+      "name": "hypertension",
+      "kind": "numeric"
+    },
+    {
+      "name": "heart_disease",
+      "kind": "numeric"
+    },
+    {
+      "name": "ever_married",
+      "kind": "text"
+    },
+    {
+      "name": "work_type",
+      "kind": "text"
+    },
+    {
+      "name": "Residence_type",
+      "kind": "text"
+    },
+    {
+      "name": "avg_glucose_level",
+      "kind": "numeric"
+    },
+    {
+      "name": "bmi",
+      "kind": "numeric"
+    },
+    {
+      "name": "smoking_status",
+      "kind": "text"
+    }
+  ],
+  "models": [
+    "logistic",
+    "random_forest",
+    "decision_tree",
+    "knn",
+    "svm",
+    "xgboost",
+    "lightgbm",
+    "naive_bayes"
+  ]
+}
