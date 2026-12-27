@@ -44,6 +44,13 @@ def _limit(path: str) -> int:
     return MAX_JSON_BYTES
 
 
+def _time_limit(path: str) -> int:
+    """How many seconds a request may take."""
+    if path.startswith("/case-studies/") and path.endswith("/live"):
+        return config.LIVE_RUN_TIMEOUT
+    return config.REQUEST_TIMEOUT_DEFAULT
+
+
 @app.middleware("http")
 async def add_request_context(request: Request, call_next):
     """Request ids, body size and rate limits, and a time limit."""
@@ -79,12 +86,13 @@ async def add_request_context(request: Request, call_next):
             rate_limiter.cleanup_old_buckets(600)
 
     started = time.time()
+    limit = _time_limit(path)
     try:
-        response = await asyncio.wait_for(call_next(request), timeout=config.REQUEST_TIMEOUT_DEFAULT)
+        response = await asyncio.wait_for(call_next(request), timeout=limit)
     except asyncio.TimeoutError:
         log.error("Request timeout", method=request.method, path=path)
-        return _refuse(504, "REQUEST_TIMEOUT",
-                       f"The request took longer than {config.REQUEST_TIMEOUT_DEFAULT} seconds. Try a smaller table.")
+        return _refuse(504, "REQUEST_TIMEOUT", f"The request took longer than {limit} seconds. " + (
+            "Try again in a moment." if path.endswith("/live") else "Try a smaller table."))
     log.info("Request completed", method=request.method, path=path, status_code=response.status_code,
              duration_ms=round((time.time() - started) * 1000, 1))
     response.headers["X-Request-ID"] = request_id

@@ -25,6 +25,7 @@ The web app is on Vercel (<https://modelstrata.vercel.app/>) and the API on Rend
 | `GROQ_API_KEY`, `GROQ_MODEL` | no | assistant |
 | `ANIEXPLORER_ENABLED` | no | on unless set to `0` |
 | `MAL_CLIENT_ID` | no | AniExplorer only; without it those routes answer 503 |
+| `LIVE_RUN_TIMEOUT` | no | seconds for the case study's live run, 75 unless set |
 | `MAX_TRAIN_ROWS`, `MAX_SVM_ROWS`, `MAX_MODEL_TOTAL_BYTES`, `MAX_CACHED_DATA_BYTES` | tune | memory |
 
 `FRONTEND_URLS` should hold `https://modelstrata.vercel.app`, and `https://aniexplorer.vercel.app` for AniExplorer.
