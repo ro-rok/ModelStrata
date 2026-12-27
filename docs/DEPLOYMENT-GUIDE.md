@@ -1,7 +1,7 @@
 # Deployment guide
 
 The web app is on Vercel (<https://modelstrata.vercel.app/>) and the API on Render
-(`https://automl-ai.onrender.com`). Both currently run the code on `main`. The code described here has not been deployed.
+(`https://automl-ai.onrender.com`). Both run the code on `main`.
 
 ## Before releasing
 
@@ -25,8 +25,7 @@ The web app is on Vercel (<https://modelstrata.vercel.app/>) and the API on Rend
 | `MAL_CLIENT_ID` | no | AniExplorer only; without it those routes answer 503 |
 | `MAX_TRAIN_ROWS`, `MAX_SVM_ROWS`, `MAX_MODEL_TOTAL_BYTES`, `MAX_CACHED_DATA_BYTES` | tune | memory |
 
-`FRONTEND_URLS` should hold `https://modelstrata.vercel.app`, and `https://ani-explorer.vercel.app` once the new
-AniExplorer is released.
+`FRONTEND_URLS` should hold `https://modelstrata.vercel.app`, and `https://aniexplorer.vercel.app` for AniExplorer.
 
 | Frontend variable (build time) | Value |
 | --- | --- |

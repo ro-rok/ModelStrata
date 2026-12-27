@@ -23,7 +23,7 @@ motion checks. Their scripts are in the release archive, not in this repository.
 | MongoDB | mongomock | not since the latest backend changes |
 | Groq | replaced by a fake | never called |
 | MyAnimeList | replaced by a fake | not called by these tests |
-| Render, Vercel | not used | this code has not been deployed |
+| Render, Vercel | not used | deployed on 27 December 2026; only loading and read-only requests were checked there |
 | Models, pandas, scikit-learn | real | yes |
 
 ## Coverage
